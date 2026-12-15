@@ -7,9 +7,51 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertArrayEquals
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
 
 class TelemetryMathTest {
+    @Test
+    fun closingIngestionWaitsForAnInFlightSample() {
+        val gate = IngestionGate()
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val closeStarted = CountDownLatch(1)
+        val closed = CountDownLatch(1)
+        val samples = AtomicInteger()
+        gate.open()
+        val producer = Thread {
+            gate.runIfOpen {
+                entered.countDown()
+                check(release.await(5, TimeUnit.SECONDS))
+                samples.incrementAndGet()
+            }
+        }
+        val closer = Thread {
+            closeStarted.countDown()
+            gate.close()
+            closed.countDown()
+        }
+        producer.start()
+        try {
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            closer.start()
+            assertTrue(closeStarted.await(5, TimeUnit.SECONDS))
+            assertFalse(closed.await(100, TimeUnit.MILLISECONDS))
+        } finally {
+            release.countDown()
+            producer.join(5_000)
+            if (closer.isAlive) closer.join(5_000)
+        }
+        assertTrue(closed.await(5, TimeUnit.SECONDS))
+        gate.runIfOpen { samples.incrementAndGet() }
+        assertEquals(1, samples.get())
+        assertFalse(gate.isOpen)
+        assertFalse(gate.close())
+    }
+
     @Test
     fun rawSensorVectorRoundTripsAllComponents() {
         val values = floatArrayOf(1f, -2f, 3f, 4f, 5f, 6f, 7f)

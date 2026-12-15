@@ -11,6 +11,12 @@ object TripState {
     @Volatile
     var state: String = "idle"
 
+    val isActive: Boolean
+        get() = when (state) {
+            "starting", "recording", "stopping" -> true
+            else -> false
+        }
+
     @Volatile
     var gpsState: String = "unavailable"
 

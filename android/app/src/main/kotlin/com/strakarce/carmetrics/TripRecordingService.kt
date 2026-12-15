@@ -25,13 +25,13 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.database.sqlite.SQLiteException
+import com.strakarce.carmetrics.core.IngestionGate
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 
 class TripRecordingService : Service(), SensorEventListener, LocationListener {
-    private val acceptingSamples = AtomicBoolean(false)
+    private val ingestion = IngestionGate()
     private val records = ArrayBlockingQueue<QueuedRecord>(20_000)
     private val rateWindows = ConcurrentHashMap<String, RateWindow>()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -66,7 +66,7 @@ class TripRecordingService : Service(), SensorEventListener, LocationListener {
                 window.takeRate()?.let { key to it }
             }.toMap()
             TripState.updateRates(rates)
-            if (acceptingSamples.get()) mainHandler.postDelayed(this, RATE_PUBLISH_MS)
+            if (ingestion.isOpen) mainHandler.postDelayed(this, RATE_PUBLISH_MS)
         }
     }
 
@@ -108,7 +108,7 @@ class TripRecordingService : Service(), SensorEventListener, LocationListener {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
-        acceptingSamples.set(false)
+        ingestion.close()
         stopSensorAndLocationUpdates()
         mainHandler.removeCallbacks(ratePublisher)
         wakeLock?.let { lock ->
@@ -120,7 +120,7 @@ class TripRecordingService : Service(), SensorEventListener, LocationListener {
     }
 
     override fun onSensorChanged(event: SensorEvent) {
-        if (!acceptingSamples.get()) return
+        if (!ingestion.isOpen) return
         val sensorKey = MainActivity.sensorKey(event.sensor)
         rateWindows.computeIfAbsent(sensorKey) { RateWindow() }.add(event.timestamp)
 
@@ -134,16 +134,18 @@ class TripRecordingService : Service(), SensorEventListener, LocationListener {
                 values = event.values.copyOf(),
             ),
         )
-        TripState.acceptedSamples += 1
-        if (!records.offer(record)) {
-            TripState.droppedSamples += 1
+        ingestion.runIfOpen {
+            TripState.acceptedSamples += 1
+            if (!records.offer(record)) {
+                TripState.droppedSamples += 1
+            }
         }
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
     override fun onLocationChanged(location: Location) {
-        if (!acceptingSamples.get()) return
+        if (!ingestion.isOpen) return
         val elapsedNs = location.elapsedRealtimeNanos
         val sample = GpsSample(
             elapsedNs = elapsedNs,
@@ -193,11 +195,13 @@ class TripRecordingService : Service(), SensorEventListener, LocationListener {
             },
             provider = location.provider ?: LocationManager.GPS_PROVIDER,
         )
-        TripState.gpsState = "receiving"
-        lastGpsFixElapsedMs = SystemClock.elapsedRealtime()
-        TripState.acceptedSamples += 1
-        if (!records.offer(QueuedRecord.Gps(sample))) {
-            TripState.droppedSamples += 1
+        ingestion.runIfOpen {
+            TripState.gpsState = "receiving"
+            lastGpsFixElapsedMs = SystemClock.elapsedRealtime()
+            TripState.acceptedSamples += 1
+            if (!records.offer(QueuedRecord.Gps(sample))) {
+                TripState.droppedSamples += 1
+            }
         }
     }
 
@@ -218,7 +222,7 @@ class TripRecordingService : Service(), SensorEventListener, LocationListener {
     override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) = Unit
 
     private fun startRecording(tripId: String) {
-        if (acceptingSamples.get()) return
+        if (ingestion.isOpen) return
         activeTripId = tripId
         startForegroundCompat()
         elapsedAnchorNs = SystemClock.elapsedRealtimeNanos()
@@ -253,7 +257,7 @@ class TripRecordingService : Service(), SensorEventListener, LocationListener {
         }
         database.close()
 
-        acceptingSamples.set(true)
+        ingestion.open()
         TripState.tripId = tripId
         TripState.state = "recording"
         TripState.gpsState = "waiting"
@@ -298,7 +302,7 @@ class TripRecordingService : Service(), SensorEventListener, LocationListener {
         var storageError: String? = null
         var inFlightCount = 0
         try {
-            while (acceptingSamples.get() || records.isNotEmpty()) {
+            while (ingestion.isOpen || records.isNotEmpty()) {
                 val batch = mutableListOf<QueuedRecord>()
                 val next = records.poll(WRITER_WAIT_MS, TimeUnit.MILLISECONDS)
                 if (next != null) {
@@ -329,7 +333,7 @@ class TripRecordingService : Service(), SensorEventListener, LocationListener {
             storageError = error.message ?: "SQLite write failed."
         } finally {
             if (storageError != null) {
-                acceptingSamples.set(false)
+                ingestion.close()
                 stopSensorAndLocationUpdates()
                 TripState.droppedSamples += inFlightCount + records.size
                 records.clear()
@@ -375,7 +379,7 @@ class TripRecordingService : Service(), SensorEventListener, LocationListener {
     private fun stopRecording(requestedTripId: String?) {
         if (requestedTripId != null && requestedTripId != activeTripId) return
         stopRequested = true
-        if (!acceptingSamples.compareAndSet(true, false)) return
+        if (!ingestion.close()) return
         TripState.state = "stopping"
         stopSensorAndLocationUpdates()
         mainHandler.removeCallbacks(ratePublisher)

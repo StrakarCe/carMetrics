@@ -14,6 +14,7 @@
 - Ran pure JVM tests locally using the Kotlin compiler and JUnit bundled with IntelliJ; no Android emulator was used.
 - Compiled native Kotlin against the installed Android 36 API using temporary Flutter channel stubs; this does not replace a real Flutter/Gradle build.
 - Added schema version 2 to preserve complete raw sensor vectors as little-endian floats; version 1 rows retain only their originally stored components.
+- Serialized ingestion shutdown with sensor callbacks so that the writer cannot finish before an in-flight sample has been queued; reject overlapping starts and mark stale trips interrupted before starting a new one.
 - Fixed the previous GitHub Actions analyzer failure with a narrowly scoped Flutter Material import deprecation suppression, pending migration to the replacement library.
 
 ## In progress

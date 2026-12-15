@@ -125,55 +125,53 @@ class MainActivity : FlutterActivity() {
 
     private fun getRecordingState(result: MethodChannel.Result) {
         worker.execute {
-            val database = TripDatabase(applicationContext)
-            try {
-                var trip = database.activeTrip()
-                if (
-                    trip != null &&
-                    !TripRecordingService.isRunning &&
-                    !(trip.id == TripState.tripId && TripState.state == "starting")
-                ) {
-                    database.markInterrupted(trip.id)
-                    trip = trip.copy(state = "interrupted")
-                }
-                if (trip == null) trip = database.latestTrip()
-                val activeTrip = trip
-                runOnUiThread {
-                    val isPendingStart =
-                        activeTrip?.id == TripState.tripId && TripState.state == "starting"
-                    if (activeTrip != null && !TripRecordingService.isRunning && !isPendingStart) {
-                        TripState.tripId = activeTrip.id
-                        TripState.state = activeTrip.state
-                        TripState.acceptedSamples = activeTrip.acceptedSamples
-                        TripState.savedSamples = activeTrip.savedSamples
-                        TripState.droppedSamples = activeTrip.droppedSamples
-                        TripState.error = activeTrip.error
+            synchronized(TripState) {
+                val database = TripDatabase(applicationContext)
+                try {
+                    var trip = database.activeTrip()
+                    if (
+                        trip != null &&
+                        !TripRecordingService.isRunning &&
+                        !(trip.id == TripState.tripId && TripState.isActive)
+                    ) {
+                        database.markInterrupted(trip.id)
+                        trip = trip.copy(state = "interrupted")
                     }
-                    val state = if (TripRecordingService.isRunning || isPendingStart) {
-                        TripState.state
-                    } else {
-                        activeTrip?.state ?: "idle"
+                    if (trip == null) trip = database.latestTrip()
+                    val activeTrip = trip
+                    runOnUiThread {
+                        synchronized(TripState) {
+                            val isLive = TripRecordingService.isRunning || TripState.isActive
+                            if (activeTrip != null && !isLive) {
+                                TripState.tripId = activeTrip.id
+                                TripState.state = activeTrip.state
+                                TripState.acceptedSamples = activeTrip.acceptedSamples
+                                TripState.savedSamples = activeTrip.savedSamples
+                                TripState.droppedSamples = activeTrip.droppedSamples
+                                TripState.error = activeTrip.error
+                            }
+                            result.success(
+                                mapOf(
+                                    "tripId" to if (isLive) TripState.tripId else activeTrip?.id,
+                                    "state" to if (isLive) TripState.state else activeTrip?.state ?: "idle",
+                                    "gpsState" to TripState.gpsState,
+                                    "acceptedSamples" to TripState.acceptedSamples,
+                                    "savedSamples" to TripState.savedSamples,
+                                    "droppedSamples" to TripState.droppedSamples,
+                                    "ratesHz" to TripState.ratesHz,
+                                    "sensorStates" to TripState.sensorStates,
+                                    "error" to if (isLive) TripState.error else activeTrip?.error ?: TripState.error,
+                                ),
+                            )
+                        }
                     }
-                    result.success(
-                        mapOf(
-                            "tripId" to activeTrip?.id,
-                            "state" to state,
-                            "gpsState" to TripState.gpsState,
-                            "acceptedSamples" to TripState.acceptedSamples,
-                            "savedSamples" to TripState.savedSamples,
-                            "droppedSamples" to TripState.droppedSamples,
-                            "ratesHz" to TripState.ratesHz,
-                            "sensorStates" to TripState.sensorStates,
-                            "error" to (activeTrip?.error ?: TripState.error),
-                        ),
-                    )
+                } catch (error: SQLiteException) {
+                    runOnUiThread {
+                        result.error("database_error", error.message, null)
+                    }
+                } finally {
+                    database.close()
                 }
-            } catch (error: SQLiteException) {
-                runOnUiThread {
-                    result.error("database_error", error.message, null)
-                }
-            } finally {
-                database.close()
             }
         }
     }
@@ -188,51 +186,70 @@ class MainActivity : FlutterActivity() {
             return
         }
         worker.execute {
-            val database = TripDatabase(applicationContext)
-            try {
-                val elapsedNs = SystemClock.elapsedRealtimeNanos()
-                val tripId = database.createTrip(System.currentTimeMillis(), elapsedNs)
-                TripState.reset(tripId)
-                val intent = Intent(applicationContext, TripRecordingService::class.java).apply {
-                    action = TripRecordingService.ACTION_START
-                    putExtra(TripRecordingService.EXTRA_TRIP_ID, tripId)
+            synchronized(TripState) {
+                if (TripRecordingService.isRunning || TripState.isActive) {
+                    runOnUiThread {
+                        result.error("trip_already_active", "A trip is already being recorded.", null)
+                    }
+                    return@synchronized
                 }
+                val database = TripDatabase(applicationContext)
                 try {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        startForegroundService(intent)
-                    } else {
-                        startService(intent)
+                    var previousTrip = database.activeTrip()
+                    while (previousTrip != null) {
+                        database.markInterrupted(previousTrip.id)
+                        previousTrip = database.activeTrip()
                     }
-                    runOnUiThread { result.success(tripId) }
-                } catch (error: SecurityException) {
-                    database.finishTrip(
-                        tripId,
-                        "error",
-                        System.currentTimeMillis(),
-                        SystemClock.elapsedRealtimeNanos(),
-                        error.message,
-                    )
+                    val elapsedNs = SystemClock.elapsedRealtimeNanos()
+                    val tripId = database.createTrip(System.currentTimeMillis(), elapsedNs)
+                    TripState.reset(tripId)
+                    val intent = Intent(applicationContext, TripRecordingService::class.java).apply {
+                        action = TripRecordingService.ACTION_START
+                        putExtra(TripRecordingService.EXTRA_TRIP_ID, tripId)
+                    }
+                    try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            startForegroundService(intent)
+                        } else {
+                            startService(intent)
+                        }
+                        runOnUiThread { result.success(tripId) }
+                    } catch (error: SecurityException) {
+                        TripState.state = "error"
+                        TripState.error = error.message ?: "The recording service could not be started."
+                        TripState.publish()
+                        database.finishTrip(
+                            tripId,
+                            "error",
+                            System.currentTimeMillis(),
+                            SystemClock.elapsedRealtimeNanos(),
+                            TripState.error,
+                        )
+                        runOnUiThread {
+                            result.error("service_start_denied", error.message, null)
+                        }
+                    } catch (error: IllegalStateException) {
+                        TripState.state = "error"
+                        TripState.error = error.message ?: "The recording service could not be started."
+                        TripState.publish()
+                        database.finishTrip(
+                            tripId,
+                            "error",
+                            System.currentTimeMillis(),
+                            SystemClock.elapsedRealtimeNanos(),
+                            TripState.error,
+                        )
+                        runOnUiThread {
+                            result.error("service_start_denied", error.message, null)
+                        }
+                    }
+                } catch (error: SQLiteException) {
                     runOnUiThread {
-                        result.error("service_start_denied", error.message, null)
+                        result.error("database_error", error.message, null)
                     }
-                } catch (error: IllegalStateException) {
-                    database.finishTrip(
-                        tripId,
-                        "error",
-                        System.currentTimeMillis(),
-                        SystemClock.elapsedRealtimeNanos(),
-                        error.message,
-                    )
-                    runOnUiThread {
-                        result.error("service_start_denied", error.message, null)
-                    }
+                } finally {
+                    database.close()
                 }
-            } catch (error: SQLiteException) {
-                runOnUiThread {
-                    result.error("database_error", error.message, null)
-                }
-            } finally {
-                database.close()
             }
         }
     }
