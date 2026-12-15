@@ -29,6 +29,8 @@ void main() {
             'savedSamples': 2,
             'droppedSamples': 0,
             'error': null,
+            'vehicleName': 'Roadster',
+            'vehicleKind': 'car',
           },
         ],
         'hasMore': calls.length == 1,
@@ -47,6 +49,7 @@ void main() {
       'beforeId': 'b',
     });
     expect(find.textContaining('saved: 2'), findsNWidgets(2));
+    expect(find.textContaining('Vehicle: Roadster (car)'), findsNWidgets(2));
     expect(find.text('Load more'), findsNothing);
   });
 

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import 'telemetry_bridge.dart';
 import 'trip_history_page.dart';
+import 'vehicle_profiles_page.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -41,6 +42,8 @@ class _RecordingPageState extends State<RecordingPage> {
   final _bridge = TelemetryBridge();
   StreamSubscription<RecordingSnapshot>? _subscription;
   List<SensorCapability> _sensors = const [];
+  List<VehicleProfile> _vehicles = const [];
+  String? _selectedVehicleId;
   RecordingSnapshot? _snapshot;
   Object? _error;
   bool _loading = true;
@@ -79,11 +82,16 @@ class _RecordingPageState extends State<RecordingPage> {
       final results = await Future.wait<Object>([
         _bridge.getCapabilities(),
         _bridge.getRecordingState(),
+        _bridge.listVehicles(),
       ]);
       if (!mounted) return;
       setState(() {
         _sensors = results[0] as List<SensorCapability>;
         _snapshot = results[1] as RecordingSnapshot;
+        _vehicles = results[2] as List<VehicleProfile>;
+        if (!_vehicles.any((vehicle) => vehicle.id == _selectedVehicleId)) {
+          _selectedVehicleId = null;
+        }
         _loading = false;
       });
     } on PlatformException catch (error) {
@@ -113,7 +121,7 @@ class _RecordingPageState extends State<RecordingPage> {
       if (!granted) {
         throw StateError('Location and notification permissions are required.');
       }
-      await _bridge.startTrip();
+      await _bridge.startTrip(vehicleId: _selectedVehicleId);
       await _refresh();
     } on PlatformException catch (error) {
       if (mounted) {
@@ -147,12 +155,44 @@ class _RecordingPageState extends State<RecordingPage> {
     }
   }
 
+  Future<void> _manageVehicles() async {
+    final selected = await Navigator.of(context).push<String>(
+      MaterialPageRoute<String>(
+        builder: (_) => VehicleProfilesScreen(selectedId: _selectedVehicleId),
+      ),
+    );
+    if (!mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final vehicles = await _bridge.listVehicles();
+      if (!mounted) return;
+      setState(() {
+        _vehicles = vehicles;
+        final nextId = selected == null ? _selectedVehicleId : selected.isEmpty ? null : selected;
+        _selectedVehicleId = vehicles.any((vehicle) => vehicle.id == nextId) ? nextId : null;
+      });
+    } on PlatformException catch (error) {
+      if (mounted) setState(() => _error = '${error.code}: ${error.message ?? 'Vehicle request failed'}');
+    } on Object catch (error) {
+      if (mounted) setState(() => _error = error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final snapshot = _snapshot;
     final isRecording = snapshot?.state == 'recording' ||
         snapshot?.state == 'starting' ||
         snapshot?.state == 'stopping';
+    String vehicleLabel = 'No vehicle selected';
+    for (final vehicle in _vehicles) {
+      if (vehicle.id == _selectedVehicleId) vehicleLabel = vehicle.name;
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -181,6 +221,17 @@ class _RecordingPageState extends State<RecordingPage> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
+                  if (!isRecording)
+                    Card(
+                      child: ListTile(
+                        title: const Text('Vehicle'),
+                        subtitle: Text(vehicleLabel),
+                        trailing: TextButton(
+                          onPressed: _busy ? null : _manageVehicles,
+                          child: const Text('Choose'),
+                        ),
+                      ),
+                    ),
                   _RecordingCard(
                     snapshot: snapshot,
                     busy: _busy,

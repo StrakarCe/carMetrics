@@ -2,7 +2,9 @@
 
 Kotlin owns one SQLite database in the app-private files directory. The Android service is its only writer. All inserts happen on a dedicated writer thread in transactions; UI queries are paginated and run off the main thread.
 
-The current prototype implementation is schema version 2 and contains `trips`, `sensors`, `raw_measurements`, and `gps_measurements`. `raw_measurements.values_blob` stores every source component as ordered little-endian IEEE 754 32-bit floats. The first five values are also kept in the original columns for compatibility. Rows recorded before migration have a null blob: their original values beyond the first five cannot be recovered. The fuller logical model below is planned, not yet present in the prototype; adding it requires a forward migration and existing data must be retained.
+The current prototype implementation is schema version 3 and contains `vehicles`, `trips`, `sensors`, `raw_measurements`, and `gps_measurements`. `raw_measurements.values_blob` stores every source component as ordered little-endian IEEE 754 32-bit floats. The first five values are also kept in the original columns for compatibility. Rows recorded before version 2 have a null blob: their original values beyond the first five cannot be recovered. Version 3 adds vehicle profiles and nullable vehicle references plus name/type snapshots on trips; older trips remain unassigned. The fuller logical model below is planned, not yet present in the prototype; adding it requires a forward migration and existing data must be retained.
+
+Up to 100 vehicle profiles can be stored. Editing a profile does not change the name or type saved with previous trips. A profile used by a recording cannot be deleted; deleting an unused profile clears its foreign key from past trips while retaining their snapshots.
 
 ## Planned full schema
 

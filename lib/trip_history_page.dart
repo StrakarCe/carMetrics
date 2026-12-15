@@ -129,6 +129,7 @@ class _TripCard extends StatelessWidget {
         title: Text('$started · ${trip.state}'),
         subtitle: Text(
           'Duration: $duration\n'
+          '${trip.vehicleName == null ? '' : 'Vehicle: ${trip.vehicleName} (${trip.vehicleKind})\n'}'
           'Samples received: ${trip.acceptedSamples} · saved: ${trip.savedSamples} · '
           'dropped: ${trip.droppedSamples}'
           '${trip.error == null ? '' : '\nError: ${trip.error}'}',

@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.database.sqlite.SQLiteException
+import com.strakarce.carmetrics.core.VehicleProfileInput
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -37,7 +38,15 @@ class MainActivity : FlutterActivity() {
                     result,
                 )
                 "getGnssSummary" -> getGnssSummary(call.argument<String>("tripId"), result)
-                "startTrip" -> startTrip(result)
+                "listVehicles" -> listVehicles(result)
+                "saveVehicle" -> saveVehicle(
+                    call.argument<String>("id"),
+                    call.argument<String>("name"),
+                    call.argument<String>("kind"),
+                    result,
+                )
+                "deleteVehicle" -> deleteVehicle(call.argument<String>("id"), result)
+                "startTrip" -> startTrip(call.argument<String>("vehicleId"), result)
                 "stopTrip" -> stopTrip(call.argument<String>("tripId"), result)
                 else -> result.notImplemented()
             }
@@ -182,7 +191,11 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun startTrip(result: MethodChannel.Result) {
+    private fun startTrip(vehicleId: String?, result: MethodChannel.Result) {
+        if (vehicleId != null && vehicleId.isBlank()) {
+            result.error("invalid_vehicle", "Vehicle identifier must not be blank.", null)
+            return
+        }
         if (!hasRecordingPermissions()) {
             result.error("permission_denied", "Grant location and notification permissions before recording.", null)
             return
@@ -207,7 +220,7 @@ class MainActivity : FlutterActivity() {
                         previousTrip = database.activeTrip()
                     }
                     val elapsedNs = SystemClock.elapsedRealtimeNanos()
-                    val tripId = database.createTrip(System.currentTimeMillis(), elapsedNs)
+                    val tripId = database.createTrip(System.currentTimeMillis(), elapsedNs, vehicleId)
                     TripState.reset(tripId)
                     val intent = Intent(applicationContext, TripRecordingService::class.java).apply {
                         action = TripRecordingService.ACTION_START
@@ -253,6 +266,10 @@ class MainActivity : FlutterActivity() {
                     runOnUiThread {
                         result.error("database_error", error.message, null)
                     }
+                } catch (error: IllegalArgumentException) {
+                    runOnUiThread {
+                        result.error("invalid_vehicle", error.message, null)
+                    }
                 } finally {
                     database.close()
                 }
@@ -289,6 +306,8 @@ class MainActivity : FlutterActivity() {
                         "savedSamples" to trip.savedSamples,
                         "droppedSamples" to trip.droppedSamples,
                         "error" to trip.error,
+                        "vehicleName" to trip.vehicleName,
+                        "vehicleKind" to trip.vehicleKind,
                     )
                 }
                 runOnUiThread {
@@ -331,6 +350,98 @@ class MainActivity : FlutterActivity() {
                 runOnUiThread { result.error("database_error", error.message, null) }
             } finally {
                 database.close()
+            }
+        }
+    }
+
+    private fun listVehicles(result: MethodChannel.Result) {
+        worker.execute {
+            val database = TripDatabase(applicationContext)
+            try {
+                val vehicles = database.vehicleProfiles().map { vehicle ->
+                    mapOf(
+                        "id" to vehicle.id,
+                        "name" to vehicle.name,
+                        "kind" to vehicle.kind,
+                        "createdUtcMs" to vehicle.createdUtcMs,
+                    )
+                }
+                runOnUiThread { result.success(vehicles) }
+            } catch (error: SQLiteException) {
+                runOnUiThread { result.error("database_error", error.message, null) }
+            } finally {
+                database.close()
+            }
+        }
+    }
+
+    private fun saveVehicle(
+        id: String?,
+        name: String?,
+        kind: String?,
+        result: MethodChannel.Result,
+    ) {
+        if (id != null && id.isBlank()) {
+            result.error("invalid_vehicle", "Vehicle identifier must not be blank.", null)
+            return
+        }
+        val input = try {
+            VehicleProfileInput.validated(name, kind)
+        } catch (error: IllegalArgumentException) {
+            result.error("invalid_vehicle", error.message, null)
+            return
+        }
+        worker.execute {
+            synchronized(TripState) {
+                val database = TripDatabase(applicationContext)
+                try {
+                    val vehicleId = if (id == null) {
+                        database.createVehicle(input, System.currentTimeMillis()).id
+                    } else {
+                        if (!database.updateVehicle(id, input)) {
+                            runOnUiThread {
+                                result.error("vehicle_not_found", "Vehicle profile not found.", null)
+                            }
+                            return@synchronized
+                        }
+                        id
+                    }
+                    runOnUiThread { result.success(vehicleId) }
+                } catch (error: VehicleLimitException) {
+                    runOnUiThread { result.error("vehicle_limit", error.message, null) }
+                } catch (error: SQLiteException) {
+                    runOnUiThread { result.error("database_error", error.message, null) }
+                } finally {
+                    database.close()
+                }
+            }
+        }
+    }
+
+    private fun deleteVehicle(id: String?, result: MethodChannel.Result) {
+        if (id.isNullOrBlank()) {
+            result.error("invalid_vehicle", "Vehicle identifier is required.", null)
+            return
+        }
+        worker.execute {
+            synchronized(TripState) {
+                val database = TripDatabase(applicationContext)
+                try {
+                    val deleted = database.deleteVehicle(id)
+                    runOnUiThread {
+                        if (deleted) {
+                            result.success(null)
+                        } else {
+                            result.error("vehicle_not_found", "Vehicle profile not found.", null)
+                        }
+                    }
+                } catch (error: VehicleInUseException) {
+                    runOnUiThread { result.error("vehicle_in_use", error.message, null) }
+                } catch (error: SQLiteException) {
+                    runOnUiThread { result.error("database_error", error.message, null) }
+                } finally {
+                    database.close()
+                }
             }
         }
     }

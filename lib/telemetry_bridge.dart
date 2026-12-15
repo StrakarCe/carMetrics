@@ -119,6 +119,8 @@ class TripHistoryEntry {
     required this.savedSamples,
     required this.droppedSamples,
     required this.error,
+    this.vehicleName,
+    this.vehicleKind,
   });
 
   final String id;
@@ -129,6 +131,8 @@ class TripHistoryEntry {
   final int savedSamples;
   final int droppedSamples;
   final String? error;
+  final String? vehicleName;
+  final String? vehicleKind;
 
   factory TripHistoryEntry.fromMap(Map<Object?, Object?> map) {
     return TripHistoryEntry(
@@ -140,6 +144,31 @@ class TripHistoryEntry {
       savedSamples: map['savedSamples']! as int,
       droppedSamples: map['droppedSamples']! as int,
       error: map['error'] as String?,
+      vehicleName: map['vehicleName'] as String?,
+      vehicleKind: map['vehicleKind'] as String?,
+    );
+  }
+}
+
+class VehicleProfile {
+  const VehicleProfile({
+    required this.id,
+    required this.name,
+    required this.kind,
+    required this.createdUtcMs,
+  });
+
+  final String id;
+  final String name;
+  final String kind;
+  final int createdUtcMs;
+
+  factory VehicleProfile.fromMap(Map<Object?, Object?> map) {
+    return VehicleProfile(
+      id: map['id']! as String,
+      name: map['name']! as String,
+      kind: map['kind']! as String,
+      createdUtcMs: map['createdUtcMs']! as int,
     );
   }
 }
@@ -248,8 +277,41 @@ class TelemetryBridge {
     return GnssTripSummary.fromMap(result);
   }
 
-  Future<String> startTrip() async {
-    final tripId = await _methods.invokeMethod<String>('startTrip');
+  Future<List<VehicleProfile>> listVehicles() async {
+    final result = await _methods.invokeListMethod<Object?>('listVehicles');
+    if (result == null) {
+      throw StateError('The native vehicle list is unavailable.');
+    }
+    return result
+        .map((item) => VehicleProfile.fromMap(item! as Map<Object?, Object?>))
+        .toList(growable: false);
+  }
+
+  Future<String> saveVehicle({
+    String? id,
+    required String name,
+    required String kind,
+  }) async {
+    final savedId = await _methods.invokeMethod<String>('saveVehicle', <String, Object>{
+      if (id != null) 'id': id,
+      'name': name,
+      'kind': kind,
+    });
+    if (savedId == null || savedId.isEmpty) {
+      throw StateError('Native storage did not return a vehicle identifier.');
+    }
+    return savedId;
+  }
+
+  Future<void> deleteVehicle(String id) async {
+    await _methods.invokeMethod<void>('deleteVehicle', <String, Object>{'id': id});
+  }
+
+  Future<String> startTrip({String? vehicleId}) async {
+    final tripId = await _methods.invokeMethod<String>(
+      'startTrip',
+      vehicleId == null ? null : <String, Object>{'vehicleId': vehicleId},
+    );
     if (tripId == null || tripId.isEmpty) {
       throw StateError('Native acquisition did not return a trip identifier.');
     }

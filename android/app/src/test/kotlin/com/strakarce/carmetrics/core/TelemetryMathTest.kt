@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertArrayEquals
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
@@ -13,6 +14,20 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
 
 class TelemetryMathTest {
+    @Test
+    fun vehicleProfileInputTrimsNameAndRejectsUnsupportedKinds() {
+        assertEquals(VehicleProfileInput("Roadster", "car"), VehicleProfileInput.validated(" Roadster ", "car"))
+        assertEquals(
+            VehicleProfileInput("Bike", "motorcycle"),
+            VehicleProfileInput.validated("Bike", "motorcycle"),
+        )
+        for ((name, kind) in listOf("" to "car", "a".repeat(81) to "car", "Bike" to "truck")) {
+            assertThrows(IllegalArgumentException::class.java) {
+                VehicleProfileInput.validated(name, kind)
+            }
+        }
+    }
+
     @Test
     fun gnssDistanceAccumulatesMovementBeyondPositionUncertainty() {
         val statistics = GnssStatistics()

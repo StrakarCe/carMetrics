@@ -9,6 +9,7 @@ import com.strakarce.carmetrics.core.GnssFix
 import com.strakarce.carmetrics.core.GnssStatistics
 import com.strakarce.carmetrics.core.GnssSummary
 import com.strakarce.carmetrics.core.RawValuesCodec
+import com.strakarce.carmetrics.core.VehicleProfileInput
 import java.util.UUID
 
 data class TripRow(
@@ -29,7 +30,19 @@ data class TripHistoryRow(
     val savedSamples: Long,
     val droppedSamples: Long,
     val error: String?,
+    val vehicleName: String?,
+    val vehicleKind: String?,
 )
+
+data class VehicleProfile(
+    val id: String,
+    val name: String,
+    val kind: String,
+    val createdUtcMs: Long,
+)
+
+class VehicleLimitException : IllegalStateException("At most 100 vehicle profiles are supported.")
+class VehicleInUseException : IllegalStateException("A recording is using this vehicle.")
 
 data class RawSample(
     val sensorKey: String,
@@ -66,6 +79,7 @@ class TripDatabase(context: Context) :
     }
 
     override fun onCreate(db: SQLiteDatabase) {
+        createVehiclesTable(db)
         db.execSQL(
             """
             CREATE TABLE trips (
@@ -78,7 +92,10 @@ class TripDatabase(context: Context) :
               accepted_samples INTEGER NOT NULL DEFAULT 0,
               saved_samples INTEGER NOT NULL DEFAULT 0,
               dropped_samples INTEGER NOT NULL DEFAULT 0,
-              error TEXT
+              error TEXT,
+              vehicle_id TEXT REFERENCES vehicles(id) ON DELETE SET NULL,
+              vehicle_name TEXT,
+              vehicle_kind TEXT
             )
             """.trimIndent(),
         )
@@ -151,21 +168,141 @@ class TripDatabase(context: Context) :
         if (oldVersion < 2 && newVersion >= 2) {
             db.execSQL("ALTER TABLE raw_measurements ADD COLUMN values_blob BLOB")
         }
+        if (oldVersion < 3 && newVersion >= 3) {
+            createVehiclesTable(db)
+            db.execSQL("ALTER TABLE trips ADD COLUMN vehicle_id TEXT REFERENCES vehicles(id) ON DELETE SET NULL")
+            db.execSQL("ALTER TABLE trips ADD COLUMN vehicle_name TEXT")
+            db.execSQL("ALTER TABLE trips ADD COLUMN vehicle_kind TEXT")
+        }
         if (newVersion > DATABASE_VERSION) {
             throw IllegalStateException("No migration exists to database version $newVersion.")
         }
     }
 
-    fun createTrip(utcMs: Long, elapsedNs: Long): String {
+    private fun createVehiclesTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE vehicles (
+              id TEXT PRIMARY KEY NOT NULL,
+              name TEXT NOT NULL,
+              kind TEXT NOT NULL CHECK (kind IN ('car', 'motorcycle')),
+              created_utc_ms INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+    }
+
+    fun createTrip(utcMs: Long, elapsedNs: Long, vehicleId: String?): String {
+        val vehicle = if (vehicleId == null) {
+            null
+        } else {
+            vehicleById(vehicleId) ?: throw IllegalArgumentException("The selected vehicle does not exist.")
+        }
         val tripId = UUID.randomUUID().toString()
         val values = ContentValues().apply {
             put("id", tripId)
             put("state", "recording")
             put("started_utc_ms", utcMs)
             put("started_elapsed_ns", elapsedNs)
+            if (vehicle != null) {
+                put("vehicle_id", vehicle.id)
+                put("vehicle_name", vehicle.name)
+                put("vehicle_kind", vehicle.kind)
+            }
         }
+
         writableDatabase.insertOrThrow("trips", null, values)
         return tripId
+    }
+
+    fun vehicleProfiles(): List<VehicleProfile> {
+        readableDatabase.query(
+            "vehicles",
+            arrayOf("id", "name", "kind", "created_utc_ms"),
+            null,
+            null,
+            null,
+            null,
+            "name COLLATE NOCASE ASC, id ASC",
+            MAX_VEHICLES.toString(),
+        ).use { cursor ->
+            val vehicles = mutableListOf<VehicleProfile>()
+            while (cursor.moveToNext()) vehicles.add(cursor.toVehicleProfile())
+            return vehicles
+        }
+    }
+
+    fun createVehicle(input: VehicleProfileInput, utcMs: Long): VehicleProfile {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val count = db.rawQuery("SELECT COUNT(*) FROM vehicles", null).use { cursor ->
+                check(cursor.moveToFirst())
+                cursor.getLong(0)
+            }
+            if (count >= MAX_VEHICLES) throw VehicleLimitException()
+            val vehicle = VehicleProfile(UUID.randomUUID().toString(), input.name, input.kind, utcMs)
+            db.insertOrThrow(
+                "vehicles",
+                null,
+                ContentValues().apply {
+                    put("id", vehicle.id)
+                    put("name", vehicle.name)
+                    put("kind", vehicle.kind)
+                    put("created_utc_ms", vehicle.createdUtcMs)
+                },
+            )
+            db.setTransactionSuccessful()
+            return vehicle
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun updateVehicle(id: String, input: VehicleProfileInput): Boolean {
+        val values = ContentValues().apply {
+            put("name", input.name)
+            put("kind", input.kind)
+        }
+        return writableDatabase.update("vehicles", values, "id = ?", arrayOf(id)) == 1
+    }
+
+    fun deleteVehicle(id: String): Boolean {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val isInUse = db.query(
+                "trips",
+                arrayOf("id"),
+                "vehicle_id = ? AND state = ?",
+                arrayOf(id, "recording"),
+                null,
+                null,
+                null,
+                "1",
+            ).use { it.moveToFirst() }
+            if (isInUse) throw VehicleInUseException()
+            val deleted = db.delete("vehicles", "id = ?", arrayOf(id)) == 1
+            db.setTransactionSuccessful()
+            return deleted
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun vehicleById(id: String): VehicleProfile? {
+        readableDatabase.query(
+            "vehicles",
+            arrayOf("id", "name", "kind", "created_utc_ms"),
+            "id = ?",
+            arrayOf(id),
+            null,
+            null,
+            null,
+            "1",
+        ).use { cursor ->
+            return if (cursor.moveToFirst()) cursor.toVehicleProfile() else null
+        }
     }
 
     fun recordSensor(sensor: Sensor, sensorKey: String) {
@@ -348,6 +485,7 @@ class TripDatabase(context: Context) :
             arrayOf(
                 "id", "state", "started_utc_ms", "started_elapsed_ns", "ended_elapsed_ns",
                 "accepted_samples", "saved_samples", "dropped_samples", "error",
+                "vehicle_name", "vehicle_kind",
             ),
             selection,
             arguments,
@@ -374,6 +512,8 @@ class TripDatabase(context: Context) :
                         savedSamples = cursor.getLong(6),
                         droppedSamples = cursor.getLong(7),
                         error = if (cursor.isNull(8)) null else cursor.getString(8),
+                        vehicleName = if (cursor.isNull(9)) null else cursor.getString(9),
+                        vehicleKind = if (cursor.isNull(10)) null else cursor.getString(10),
                     ),
                 )
             }
@@ -458,8 +598,16 @@ class TripDatabase(context: Context) :
         error = if (isNull(5)) null else getString(5),
     )
 
+    private fun android.database.Cursor.toVehicleProfile() = VehicleProfile(
+        id = getString(0),
+        name = getString(1),
+        kind = getString(2),
+        createdUtcMs = getLong(3),
+    )
+
     companion object {
         private const val DATABASE_NAME = "roadtrack.db"
-        private const val DATABASE_VERSION = 2
+        private const val DATABASE_VERSION = 3
+        private const val MAX_VEHICLES = 100
     }
 }
