@@ -1,5 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'telemetry_bridge.dart';
 
@@ -15,6 +16,7 @@ class TripGnssScreen extends StatefulWidget {
 class _TripGnssScreenState extends State<TripGnssScreen> {
   final _bridge = TelemetryBridge();
   late Future<GnssTripSummary> _summary;
+  bool _exporting = false;
 
   @override
   void initState() {
@@ -26,12 +28,52 @@ class _TripGnssScreenState extends State<TripGnssScreen> {
     setState(() => _summary = _bridge.getGnssSummary(widget.trip.id));
   }
 
+  Future<void> _exportGpx() async {
+    setState(() => _exporting = true);
+    try {
+      final result = await _bridge.exportGpx(widget.trip.id);
+      if (!mounted || result.cancelled) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'GPX saved: ${result.writtenPoints} points; '
+            '${result.skippedPoints} invalid points skipped.',
+          ),
+        ),
+      );
+    } on PlatformException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '${error.code}: ${error.message ?? 'GPX export failed'}',
+            ),
+          ),
+        );
+      }
+    } on Object catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('GPX export failed: $error')));
+      }
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('GNSS summary'),
         actions: [
+          IconButton(
+            tooltip: 'Export GPX',
+            onPressed: _exporting || widget.trip.state == 'recording'
+                ? null
+                : _exportGpx,
+            icon: const Icon(Icons.file_download_outlined),
+          ),
           IconButton(
             tooltip: 'Refresh GNSS summary',
             onPressed: _refresh,

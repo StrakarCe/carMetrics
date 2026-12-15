@@ -37,6 +37,7 @@ Initial methods:
 | `getTripState` | none | idle, recording, interrupted, or error plus persisted trip id |
 | `getTripHistory` | optional previous start timestamp and trip id | up to 30 stored trips, ordered newest first, and a `hasMore` flag |
 | `getGnssSummary` | trip id | estimated distance, provider maximum speed and GNSS quality counters computed from stored fixes |
+| `exportGpx` | non-recording trip id | Android document picker followed by exported/skipped point counts, cancellation, or explicit error |
 | `startTrip` | optional vehicle id | started trip id or explicit permission/storage/service error |
 | `listVehicles`, `saveVehicle`, `deleteVehicle` | vehicle details or id | local vehicle profiles or explicit validation/storage error |
 | `stopTrip` | trip id | final counters and completion state |
@@ -46,6 +47,8 @@ Initial methods:
 Events include `tripState`, `samplingRates`, `recordingCounters`, `gpsState`, and `storageWarning`. Event messages are snapshots, not the durable source of truth; clients reconnect using `getTripState`. The contract includes a schema/API version and unknown fields must be safely ignored.
 
 The current history implementation uses `getTripHistory` with a `(startedUtcMs, id)` cursor. The displayed duration is derived from monotonic start/end times when both are available; an interrupted trip without an end time has no inferred duration. Existing history counters are the last persisted counters, not live samples.
+
+GPX export streams saved GPS positions without loading the complete track into memory. Invalid coordinates are counted and skipped; timestamp reversals, invalid positions and gaps over 15 seconds split track segments. GPX contains no IMU samples. Active trips cannot be exported.
 
 ## Time and data integrity
 

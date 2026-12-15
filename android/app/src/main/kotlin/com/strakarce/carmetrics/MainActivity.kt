@@ -1,6 +1,8 @@
 package com.strakarce.carmetrics
 
 import android.Manifest
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.Sensor
@@ -14,12 +16,16 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import java.io.IOException
+import java.io.OutputStreamWriter
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val worker = Executors.newSingleThreadExecutor()
     private var pendingPermissionResult: MethodChannel.Result? = null
+    private var pendingGpxExport: PendingGpxExport? = null
     private val permissionRequestCode = 7401
+    private val gpxExportRequestCode = 7404
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -38,6 +44,7 @@ class MainActivity : FlutterActivity() {
                     result,
                 )
                 "getGnssSummary" -> getGnssSummary(call.argument<String>("tripId"), result)
+                "exportGpx" -> requestGpxExport(call.argument<String>("tripId"), result)
                 "listVehicles" -> listVehicles(result)
                 "saveVehicle" -> saveVehicle(
                     call.argument<String>("id"),
@@ -81,10 +88,123 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        pendingGpxExport?.result?.error(
+            "activity_destroyed",
+            "The export was interrupted before a destination was selected.",
+            null,
+        )
+        pendingGpxExport = null
         TripState.listen(null)
         worker.shutdown()
         super.onDestroy()
     }
+
+    @Deprecated("Android activity result callback")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != gpxExportRequestCode) return
+        val pending = pendingGpxExport ?: return
+        pendingGpxExport = null
+        if (resultCode == Activity.RESULT_CANCELED) {
+            pending.result.success(mapOf("cancelled" to true))
+            return
+        }
+        val destination = data?.data
+        if (resultCode != Activity.RESULT_OK || destination == null) {
+            pending.result.error("export_destination_error", "No export destination was returned.", null)
+            return
+        }
+        worker.execute {
+            val database = TripDatabase(applicationContext)
+            try {
+                val exported = database.exportGpx(pending.tripId) {
+                    val stream = contentResolver.openOutputStream(destination, "wt")
+                        ?: throw IOException("The document provider did not open the selected file.")
+                    OutputStreamWriter(stream.buffered(), Charsets.UTF_8)
+                }
+                runOnUiThread {
+                    pending.result.success(
+                        mapOf(
+                            "cancelled" to false,
+                            "writtenPoints" to exported.writtenPoints,
+                            "skippedPoints" to exported.skippedPoints,
+                        ),
+                    )
+                }
+            } catch (error: TripNotFoundException) {
+                runOnUiThread {
+                    pending.result.error("trip_not_found", "${error.message} The selected file was not written.", null)
+                }
+            } catch (error: TripStillRecordingException) {
+                runOnUiThread {
+                    pending.result.error("trip_active", "${error.message} The selected file was not written.", null)
+                }
+            } catch (error: SQLiteException) {
+                runOnUiThread {
+                    pending.result.error(
+                        "database_error",
+                        "Database export failed; the selected file may be incomplete: ${error.message}",
+                        null,
+                    )
+                }
+            } catch (error: IOException) {
+                runOnUiThread {
+                    pending.result.error(
+                        "export_failed",
+                        "Export failed; the selected file may be incomplete: ${error.message}",
+                        null,
+                    )
+                }
+            } catch (error: SecurityException) {
+                runOnUiThread {
+                    pending.result.error(
+                        "export_denied",
+                        "Export permission was denied; the selected file may be incomplete.",
+                        null,
+                    )
+                }
+            } catch (error: IllegalArgumentException) {
+                runOnUiThread {
+                    pending.result.error(
+                        "export_failed",
+                        "Export failed; the selected file may be incomplete: ${error.message}",
+                        null,
+                    )
+                }
+            } finally {
+                database.close()
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun requestGpxExport(tripId: String?, result: MethodChannel.Result) {
+        if (tripId.isNullOrBlank()) {
+            result.error("invalid_trip", "A trip identifier is required.", null)
+            return
+        }
+        if (pendingGpxExport != null) {
+            result.error("export_in_progress", "Choose a destination for the current export first.", null)
+            return
+        }
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/gpx+xml"
+            putExtra(Intent.EXTRA_TITLE, "roadtrack-$tripId.gpx")
+        }
+        pendingGpxExport = PendingGpxExport(tripId, result)
+        try {
+            startActivityForResult(intent, gpxExportRequestCode)
+        } catch (error: ActivityNotFoundException) {
+            pendingGpxExport = null
+            result.error("document_picker_unavailable", "No document picker is available.", null)
+        } catch (error: SecurityException) {
+            pendingGpxExport = null
+            result.error("export_denied", error.message, null)
+        }
+    }
+
+    private data class PendingGpxExport(val tripId: String, val result: MethodChannel.Result)
 
     private fun getSensorCapabilities(): List<Map<String, Any>> {
         val manager = getSystemService(SENSOR_SERVICE) as SensorManager

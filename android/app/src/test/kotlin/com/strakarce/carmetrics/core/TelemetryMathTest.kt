@@ -11,9 +11,49 @@ import org.junit.Test
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.io.StringReader
+import java.io.StringWriter
+import javax.xml.parsers.DocumentBuilderFactory
+import org.xml.sax.InputSource
 import kotlin.math.PI
 
 class TelemetryMathTest {
+    @Test
+    fun gpxExportPreservesGapsAndReportsInvalidPoints() {
+        val points = sequenceOf(
+            GpxPoint(0, 1_000, 0.00000001, 2.0, null),
+            GpxPoint(1_000_000_000, 2_000, 91.0, 2.0, null),
+            GpxPoint(2_000_000_000, 3_000, 1.0, 2.0, 42.5),
+            GpxPoint(30_000_000_000, 4_000, 3.0, 2.0, null),
+            GpxPoint(31_000_000_000, 5_000, 4.0, 2.0, null),
+        )
+        val output = StringWriter()
+        val result = GpxWriter.write(output, points)
+        val xml = output.toString()
+        val document = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+            .parse(InputSource(StringReader(xml)))
+
+        assertEquals(GpxExportResult(4, 1), result)
+        assertEquals("gpx", document.documentElement.tagName)
+        assertEquals("1.1", document.documentElement.getAttribute("version"))
+        assertEquals("http://www.topografix.com/GPX/1/1", document.documentElement.getAttribute("xmlns"))
+        assertEquals(3, document.getElementsByTagName("trkseg").length)
+        assertEquals(4, document.getElementsByTagName("trkpt").length)
+        assertTrue(xml.contains("lat=\"0.00000001\""))
+        assertTrue(xml.contains("<ele>42.5</ele>"))
+        assertTrue(xml.contains("1970-01-01T00:00:01.000Z"))
+    }
+
+    @Test
+    fun gpxExportRejectsNonFiniteAltitude() {
+        assertThrows(IllegalArgumentException::class.java) {
+            GpxWriter.write(
+                StringWriter(),
+                sequenceOf(GpxPoint(0, 0, 0.0, 0.0, Double.NaN)),
+            )
+        }
+    }
+
     @Test
     fun vehicleProfileInputTrimsNameAndRejectsUnsupportedKinds() {
         assertEquals(VehicleProfileInput("Roadster", "car"), VehicleProfileInput.validated(" Roadster ", "car"))

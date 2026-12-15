@@ -8,9 +8,13 @@ import android.hardware.Sensor
 import com.strakarce.carmetrics.core.GnssFix
 import com.strakarce.carmetrics.core.GnssStatistics
 import com.strakarce.carmetrics.core.GnssSummary
+import com.strakarce.carmetrics.core.GpxExportResult
+import com.strakarce.carmetrics.core.GpxPoint
+import com.strakarce.carmetrics.core.GpxWriter
 import com.strakarce.carmetrics.core.RawValuesCodec
 import com.strakarce.carmetrics.core.VehicleProfileInput
 import java.util.UUID
+import java.io.Writer
 
 data class TripRow(
     val id: String,
@@ -43,6 +47,8 @@ data class VehicleProfile(
 
 class VehicleLimitException : IllegalStateException("At most 100 vehicle profiles are supported.")
 class VehicleInUseException : IllegalStateException("A recording is using this vehicle.")
+class TripNotFoundException : IllegalStateException("The requested trip does not exist.")
+class TripStillRecordingException : IllegalStateException("Stop the trip before exporting it.")
 
 data class RawSample(
     val sensorKey: String,
@@ -558,6 +564,49 @@ class TripDatabase(context: Context) :
             }
         }
         return statistics.summary()
+    }
+
+    fun exportGpx(tripId: String, openWriter: () -> Writer): GpxExportResult {
+        val db = readableDatabase
+        val state = db.query(
+            "trips",
+            arrayOf("state"),
+            "id = ?",
+            arrayOf(tripId),
+            null,
+            null,
+            null,
+            "1",
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) throw TripNotFoundException()
+            cursor.getString(0)
+        }
+        if (state == "recording") throw TripStillRecordingException()
+
+        return db.query(
+            "gps_measurements",
+            arrayOf("elapsed_ns", "utc_ms", "latitude", "longitude", "altitude_m"),
+            "trip_id = ?",
+            arrayOf(tripId),
+            null,
+            null,
+            "elapsed_ns ASC, id ASC",
+        ).use { cursor ->
+            val points = generateSequence {
+                if (!cursor.moveToNext()) {
+                    null
+                } else {
+                    GpxPoint(
+                        elapsedNs = cursor.getLong(0),
+                        utcMs = cursor.getLong(1),
+                        latitude = cursor.getDouble(2),
+                        longitude = cursor.getDouble(3),
+                        altitudeM = if (cursor.isNull(4)) null else cursor.getDouble(4),
+                    )
+                }
+            }
+            openWriter().use { writer -> GpxWriter.write(writer, points) }
+        }
     }
 
     fun activeTrip(): TripRow? {

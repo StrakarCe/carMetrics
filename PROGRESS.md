@@ -17,9 +17,10 @@
 - Added schema version 2 to preserve complete raw sensor vectors as little-endian floats; version 1 rows retain only their originally stored components.
 - Serialized ingestion shutdown with sensor callbacks so that the writer cannot finish before an in-flight sample has been queued; reject overlapping starts and mark stale trips interrupted before starting a new one.
 - Added a paginated local trip history showing stored state, duration when available, sample counters and errors.
-- Built a debug APK locally with history, GNSS summary and vehicle profiles; Flutter analysis, widget tests and JVM tests passed without an emulator.
+- Built a debug APK locally with history, GNSS summary, vehicle profiles and GPX export; Flutter analysis, widget tests and JVM tests passed without an emulator.
 - Added an on-demand GNSS summary with estimated distance, provider speed and explicit quality/gap counters; provisional limits are documented in `algorithms.md`.
 - Added local vehicle profile creation, editing, deletion and trip selection, with a forward SQLite migration and historical name/type snapshots.
+- Added streaming GPX export through Android's document picker, including gap segmentation and skipped-point reporting.
 - Fixed the previous GitHub Actions analyzer failure with a narrowly scoped Flutter Material import deprecation suppression, pending migration to the replacement library.
 
 ## In progress
@@ -34,7 +35,7 @@
 - Mount profiles and calibration integration.
 - Additional GNSS statistics, synchronized analysis, and motorcycle lean/confidence estimation.
 - Flutter live-trip details, summaries and analysis screens.
-- CSV/JSON/GPX/native archive exports.
+- CSV/JSON/native archive exports.
 - Automated and physical-device validation.
 
 ## Known blockers and limitations

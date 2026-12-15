@@ -2,6 +2,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:roadtrack/telemetry_bridge.dart';
+import 'package:roadtrack/trip_gnss_page.dart';
 import 'package:roadtrack/trip_history_page.dart';
 
 void main() {
@@ -109,5 +111,60 @@ void main() {
     expect(find.text('GNSS summary'), findsOneWidget);
     expect(find.text('Not available'), findsNWidgets(2));
     expect(find.text('0.00 km'), findsNothing);
+  });
+
+  testWidgets('exports GPX and reports skipped points', (tester) async {
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.arguments, {'tripId': 'trip-1'});
+      if (call.method == 'exportGpx') {
+        return <String, Object>{
+          'cancelled': false,
+          'writtenPoints': 12,
+          'skippedPoints': 1,
+        };
+      }
+      expect(call.method, 'getGnssSummary');
+      return <String, Object?>{
+        'distanceM': null,
+        'coveredDurationMs': 0,
+        'maxProviderSpeedMps': null,
+        'validFixes': 1,
+        'rejectedFixes': 0,
+        'gaps': 0,
+      };
+    });
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: TripGnssScreen(
+          trip: TripHistoryEntry(
+            id: 'trip-1',
+            state: 'completed',
+            startedUtcMs: 1000,
+            durationMs: null,
+            acceptedSamples: 0,
+            savedSamples: 0,
+            droppedSamples: 0,
+            error: null,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Export GPX'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      find.textContaining('12 points; 1 invalid points skipped'),
+      findsOneWidget,
+    );
+  });
+
+  test('GPX picker cancellation is not treated as an export', () async {
+    messenger.setMockMethodCallHandler(channel, (_) async => {'cancelled': true});
+    final result = await TelemetryBridge().exportGpx('trip-1');
+    expect(result.cancelled, isTrue);
+    expect(result.writtenPoints, isNull);
+    expect(result.skippedPoints, isNull);
   });
 }
