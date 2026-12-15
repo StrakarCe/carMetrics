@@ -39,6 +39,9 @@ jobs:
       - name: Build debug APK
         run: flutter build apk --debug
 
+      - name: Run Android unit tests
+        run: cd android && ./gradlew testDebugUnitTest
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:

@@ -1,0 +1,118 @@
+package com.strakarce.carmetrics.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.PI
+
+class TelemetryMathTest {
+    @Test
+    fun quaternionRotatesPhoneAxesIntoVehicleFrame() {
+        val rotation = Quaternion.fromAxisAngle(Vec3(0.0, 0.0, 1.0), PI / 2.0)
+
+        val result = rotation.rotate(Vec3(1.0, 0.0, 0.0))
+
+        assertEquals(0.0, result.x, 1e-10)
+        assertEquals(1.0, result.y, 1e-10)
+        assertEquals(0.0, result.z, 1e-10)
+    }
+
+    @Test
+    fun stationaryCalibrationAcceptsStableWindowAndRejectsShortWindow() {
+        val samples = (0..100).map { index ->
+            StationarySample(
+                elapsedNs = index * 10_000_000L,
+                acceleration = Vec3(0.0, 0.0, STANDARD_GRAVITY),
+                gravity = Vec3(0.0, 0.0, STANDARD_GRAVITY),
+                gyroscope = Vec3(0.01, 0.0, 0.0),
+            )
+        }
+
+        val result = CalibrationEngine.calibrate(samples)
+        val tooShort = CalibrationEngine.calibrate(samples.take(10))
+
+        assertTrue(result.accepted)
+        assertEquals(0.01, result.gyroscopeBias!!.x, 1e-12)
+        assertFalse(tooShort.accepted)
+        assertNull(tooShort.gyroscopeBias)
+    }
+
+    @Test
+    fun stationaryCalibrationRejectsConstantRotationAndInvalidGravity() {
+        val samples = (0..100).map { index ->
+            StationarySample(
+                elapsedNs = index * 10_000_000L,
+                acceleration = Vec3(0.0, 0.0, STANDARD_GRAVITY),
+                gravity = Vec3(0.0, 0.0, STANDARD_GRAVITY),
+                gyroscope = Vec3(0.0, 0.0, 0.2),
+            )
+        }
+
+        assertFalse(CalibrationEngine.calibrate(samples).accepted)
+        assertFalse(
+            CalibrationEngine.calibrate(
+                samples.map { it.copy(gravity = Vec3.ZERO, gyroscope = Vec3.ZERO) },
+            ).accepted,
+        )
+    }
+
+    @Test
+    fun accelerationSeparatesGravityAndReportsGForce() {
+        val result = AccelerationProcessor.process(
+            accelerationPhoneMps2 = Vec3(STANDARD_GRAVITY, 0.0, STANDARD_GRAVITY),
+            gravityPhoneMps2 = Vec3(0.0, 0.0, STANDARD_GRAVITY),
+            phoneToVehicle = Quaternion.IDENTITY,
+        )
+
+        assertEquals(0.0, result.linearVehicleMps2.y, 1e-12)
+        assertEquals(1.0, result.gForce.x, 1e-12)
+        assertEquals(1.0, result.totalG, 1e-12)
+    }
+
+    @Test
+    fun lowPassFilterResetsAfterTimestampGap() {
+        val filter = LowPassFilter(timeConstantSeconds = 1.0)
+        filter.add(Vec3.ZERO, 1_000_000_000)
+        val smoothed = filter.add(Vec3(1.0, 0.0, 0.0), 1_100_000_000)
+        val afterGap = filter.add(Vec3(4.0, 0.0, 0.0), 2_000_000_000)
+
+        assertTrue(smoothed.x in 0.0..1.0)
+        assertEquals(4.0, afterGap.x, 1e-12)
+    }
+
+    @Test
+    fun longitudinalDetectorUsesHysteresisAndMinimumDuration() {
+        val detector = LongitudinalEventDetector(
+            startThresholdMps2 = 2.0,
+            stopThresholdMps2 = 1.0,
+            minimumDurationNs = 300_000_000,
+        )
+
+        assertNull(detector.add(0, -2.5))
+        assertNull(detector.add(200_000_000, -1.5))
+        val event = detector.add(400_000_000, -0.5)
+
+        assertNotNull(event)
+        assertEquals("braking", event!!.kind)
+        assertEquals(-2.5, event.peakLongitudinalMps2, 1e-12)
+        assertEquals(400_000_000, event.durationNs)
+    }
+
+    @Test
+    fun longitudinalDetectorDiscardsShortImpulseAndFlushesOpenEvent() {
+        val detector = LongitudinalEventDetector(2.0, 1.0, 300_000_000)
+
+        assertNull(detector.add(0, 3.0))
+        assertNull(detector.add(100_000_000, 0.0))
+        assertNull(detector.add(200_000_000, 3.0))
+        assertNull(detector.add(600_000_000, 2.5))
+        val event = detector.flush()
+
+        assertEquals("acceleration", event?.kind)
+        assertEquals(400_000_000L, event?.durationNs)
+        assertNull(detector.flush())
+    }
+}

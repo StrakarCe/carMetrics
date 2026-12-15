@@ -39,6 +39,8 @@ class TripRecordingService : Service(), SensorEventListener, LocationListener {
     private var sensorManager: SensorManager? = null
     private var locationManager: LocationManager? = null
     private var writerThread: Thread? = null
+    @Volatile
+    private var stopRequested = false
     private var wakeLock: PowerManager.WakeLock? = null
     private var activeTripId: String? = null
     private var elapsedAnchorNs = 0L
@@ -148,24 +150,22 @@ class TripRecordingService : Service(), SensorEventListener, LocationListener {
             utcMs = utcFor(elapsedNs),
             latitude = location.latitude,
             longitude = location.longitude,
-            altitudeM = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && location.hasAltitude()) {
+            altitudeM = if (location.hasAltitude()) {
                 location.altitude
             } else {
                 null
             },
-            speedMps = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && location.hasSpeed()) {
+            speedMps = if (location.hasSpeed()) {
                 location.speed
             } else {
                 null
             },
-            bearingDeg = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && location.hasBearing()) {
+            bearingDeg = if (location.hasBearing()) {
                 location.bearing
             } else {
                 null
             },
-            horizontalAccuracyM = if (
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && location.hasAccuracy()
-            ) {
+            horizontalAccuracyM = if (location.hasAccuracy()) {
                 location.accuracy
             } else {
                 null
@@ -239,7 +239,13 @@ class TripRecordingService : Service(), SensorEventListener, LocationListener {
             val sensorKey = MainActivity.sensorKey(sensor)
             database.recordSensor(sensor, sensorKey)
             val periodUs = SensorRate.supportedPeriodUs(sensor)
-            val registered = sensorManager?.registerListener(this, sensor, periodUs, 0, thread.looper) ?: false
+            val registered = sensorManager?.registerListener(
+                this,
+                sensor,
+                periodUs,
+                0,
+                Handler(thread.looper),
+            ) ?: false
             TripState.setSensorState(
                 sensorKey,
                 if (registered) "registered" else "registration_failed",
@@ -269,11 +275,10 @@ class TripRecordingService : Service(), SensorEventListener, LocationListener {
             TripState.gpsState = "permission_denied"
             return
         }
-        if (!manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-            TripState.gpsState = "disabled"
-            return
-        }
         try {
+            if (!manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                TripState.gpsState = "disabled"
+            }
             manager.requestLocationUpdates(
                 LocationManager.GPS_PROVIDER,
                 GPS_INTERVAL_MS,
@@ -322,14 +327,21 @@ class TripRecordingService : Service(), SensorEventListener, LocationListener {
             storageError = "The database writer was interrupted before the queue was flushed."
         } catch (error: SQLiteException) {
             storageError = error.message ?: "SQLite write failed."
-            TripState.droppedSamples += inFlightCount + records.size
-            records.clear()
-            TripState.error = storageError
-            TripState.state = "error"
-            publishFailureNotification("Recording failed: $storageError")
-            stopSensorAndLocationUpdates()
         } finally {
-            val finalState = if (storageError == null) "completed" else "error"
+            if (storageError != null) {
+                acceptingSamples.set(false)
+                stopSensorAndLocationUpdates()
+                TripState.droppedSamples += inFlightCount + records.size
+                records.clear()
+                TripState.error = storageError
+                TripState.state = "error"
+                publishFailureNotification("Recording failed: $storageError")
+            }
+            val finalState = when {
+                storageError != null -> "error"
+                stopRequested -> "completed"
+                else -> "interrupted"
+            }
             try {
                 database.updateCounters(
                     tripId,
@@ -351,7 +363,7 @@ class TripRecordingService : Service(), SensorEventListener, LocationListener {
                 publishFailureNotification("Trip data could not be finalized: ${TripState.error}")
             }
             database.close()
-            TripState.state = if (TripState.error == null) "completed" else "error"
+            TripState.state = if (TripState.error == null) finalState else "error"
             TripState.publish()
             mainHandler.post {
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -362,6 +374,7 @@ class TripRecordingService : Service(), SensorEventListener, LocationListener {
 
     private fun stopRecording(requestedTripId: String?) {
         if (requestedTripId != null && requestedTripId != activeTripId) return
+        stopRequested = true
         if (!acceptingSamples.compareAndSet(true, false)) return
         TripState.state = "stopping"
         stopSensorAndLocationUpdates()

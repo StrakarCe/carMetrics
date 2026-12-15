@@ -1,5 +1,8 @@
 import 'dart:async';
 
+// Flutter 3.50 deprecates this library in favor of a separate package.
+// Retain the bundled widgets until the migration is validated.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -194,6 +197,9 @@ class _RecordingPageState extends State<RecordingPage> {
                       (sensor) => _SensorCard(
                         sensor: sensor,
                         measuredHz: snapshot?.ratesHz[sensor.key],
+                        registrationState:
+                            snapshot?.sensorStates[sensor.key] ??
+                            sensor.registrationState,
                       ),
                     ),
                   const SizedBox(height: 12),
@@ -263,10 +269,15 @@ class _RecordingCard extends StatelessWidget {
 }
 
 class _SensorCard extends StatelessWidget {
-  const _SensorCard({required this.sensor, required this.measuredHz});
+  const _SensorCard({
+    required this.sensor,
+    required this.measuredHz,
+    required this.registrationState,
+  });
 
   final SensorCapability sensor;
   final double? measuredHz;
+  final String registrationState;
 
   @override
   Widget build(BuildContext context) {
@@ -279,7 +290,7 @@ class _SensorCard extends StatelessWidget {
         title: Text(sensor.name),
         subtitle: Text(
           '${sensor.vendor} · type ${sensor.type}\n'
-          '${sensor.registrationState} · requested ${sensor.requestedHz.toStringAsFixed(0)} Hz · $measured\n'
+          '$registrationState · requested ${sensor.requestedHz.toStringAsFixed(0)} Hz · $measured\n'
           'Range ${sensor.maxRange} · resolution ${sensor.resolution} · '
           'min delay ${sensor.minDelayUs} µs',
         ),

@@ -259,7 +259,7 @@ class MainActivity : FlutterActivity() {
     }
 }
 
-private object SensorRate {
+internal object SensorRate {
     fun requestedHz(type: Int): Double = when (type) {
         Sensor.TYPE_ACCELEROMETER,
         Sensor.TYPE_GYROSCOPE -> 100.0
