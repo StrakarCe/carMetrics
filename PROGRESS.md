@@ -20,6 +20,7 @@
 - Built a debug APK locally with history, GNSS summary, vehicle profiles, GPX and CSV export; Flutter analysis, widget tests and JVM tests passed without an emulator.
 - Added an on-demand GNSS summary with estimated distance, provider speed and explicit quality/gap counters; provisional limits are documented in `algorithms.md`.
 - Added local vehicle profile creation, editing, deletion and trip selection, with a forward SQLite migration and historical name/type snapshots.
+- Added vehicle-specific mount profiles, explicit orientation quaternions, trip selection and historical orientation snapshots with SQLite migration v4. Calibration and calculated vehicle-frame data remain unintegrated.
 - Added streaming GPX export through Android's document picker, including gap segmentation and skipped-point reporting.
 - Added streaming CSV export of stored trip, sensor, raw vector and GPS fields, including explicit nulls and exact vector bytes.
 - Added streaming JSON export and ZIP archives with JSON, GPX, a manifest and SHA-256 integrity hashes.
@@ -34,7 +35,7 @@
 
 - Runtime verification of sensor inventory, real observed-frequency diagnostics, and callback registration state.
 - Runtime verification of the foreground service, durable trip capture, batched writes and interruption recovery.
-- Mount profiles and calibration integration.
+- Calibration integration.
 - Additional GNSS statistics, synchronized analysis, and motorcycle lean/confidence estimation.
 - Flutter live-trip details, summaries and analysis screens.
 - Automated and physical-device validation.

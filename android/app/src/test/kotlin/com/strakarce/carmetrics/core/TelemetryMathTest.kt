@@ -24,6 +24,25 @@ import kotlin.math.PI
 
 class TelemetryMathTest {
     @Test
+    fun mountRequiresAValidVehicleAndNormalizesItsOrientation() {
+        val mount = MountProfileInput.validated(" Dashboard ", "v1", listOf(2.0, 0.0, 0.0, 0.0))
+        assertEquals("Dashboard", mount.name)
+        assertEquals(Quaternion.IDENTITY, mount.phoneToVehicle)
+        for (rotation in listOf(
+            emptyList(),
+            listOf(0.0, 0.0, 0.0, 0.0),
+            listOf(Double.NaN, 0.0, 0.0, 1.0),
+        )) {
+            assertThrows(IllegalArgumentException::class.java) {
+                MountProfileInput.validated("Mount", "v1", rotation)
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            MountProfileInput.validated("Mount", null, listOf(1.0, 0.0, 0.0, 0.0))
+        }
+    }
+
+    @Test
     fun archiveIncludesVerifiableJsonAndGpx() {
         val output = ByteArrayOutputStream()
         val result = ArchiveWriter.write(
@@ -83,6 +102,8 @@ class TelemetryMathTest {
                     "trip_id" to "t",
                     "started_elapsed_ns" to "9007199254740993",
                     "error" to null,
+                    "mount_name" to "Dashboard",
+                    "mount_qw" to "1.0",
                 ),
             )
             emit(
@@ -97,7 +118,7 @@ class TelemetryMathTest {
             )
         }
         val expected = """{"format":"roadtrack-json-v1","records":[""" +
-            """{"record_type":"trip","trip_id":"t","started_elapsed_ns":"9007199254740993","error":null},""" +
+            """{"record_type":"trip","trip_id":"t","started_elapsed_ns":"9007199254740993","error":null,"mount_name":"Dashboard","mount_qw":1.0},""" +
             """{"record_type":"raw","sensor_name":"A\n\"B\"","value_0":-1.25,"value_1":"Infinity","value_2":null,"values_le_hex":"0000803f"}]}""" +
             "\n"
         assertEquals(2L, count)

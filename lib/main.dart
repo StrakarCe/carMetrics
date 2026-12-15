@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'telemetry_bridge.dart';
+import 'mount_profiles_page.dart';
 import 'trip_history_page.dart';
 import 'vehicle_profiles_page.dart';
 
@@ -43,7 +44,9 @@ class _RecordingPageState extends State<RecordingPage> {
   StreamSubscription<RecordingSnapshot>? _subscription;
   List<SensorCapability> _sensors = const [];
   List<VehicleProfile> _vehicles = const [];
+  List<MountProfile> _mounts = const [];
   String? _selectedVehicleId;
+  String? _selectedMountId;
   RecordingSnapshot? _snapshot;
   Object? _error;
   bool _loading = true;
@@ -84,14 +87,23 @@ class _RecordingPageState extends State<RecordingPage> {
         _bridge.getRecordingState(),
         _bridge.listVehicles(),
       ]);
+      final vehicles = results[2] as List<VehicleProfile>;
+      final vehicleId =
+          vehicles.any((vehicle) => vehicle.id == _selectedVehicleId)
+          ? _selectedVehicleId
+          : null;
+      final mounts = vehicleId == null
+          ? <MountProfile>[]
+          : await _bridge.listMounts(vehicleId);
       if (!mounted) return;
       setState(() {
         _sensors = results[0] as List<SensorCapability>;
         _snapshot = results[1] as RecordingSnapshot;
-        _vehicles = results[2] as List<VehicleProfile>;
-        if (!_vehicles.any((vehicle) => vehicle.id == _selectedVehicleId)) {
-          _selectedVehicleId = null;
-        }
+        _vehicles = vehicles;
+        _selectedVehicleId = vehicleId;
+        _mounts = mounts;
+        if (!mounts.any((mount) => mount.id == _selectedMountId))
+          _selectedMountId = null;
         _loading = false;
       });
     } on PlatformException catch (error) {
@@ -121,11 +133,16 @@ class _RecordingPageState extends State<RecordingPage> {
       if (!granted) {
         throw StateError('Location and notification permissions are required.');
       }
-      await _bridge.startTrip(vehicleId: _selectedVehicleId);
+      await _bridge.startTrip(
+        vehicleId: _selectedVehicleId,
+        mountId: _selectedMountId,
+      );
       await _refresh();
     } on PlatformException catch (error) {
       if (mounted) {
-        setState(() => _error = '${error.code}: ${error.message ?? 'Start failed'}');
+        setState(
+          () => _error = '${error.code}: ${error.message ?? 'Start failed'}',
+        );
       }
     } on Object catch (error) {
       if (mounted) setState(() => _error = error);
@@ -146,7 +163,9 @@ class _RecordingPageState extends State<RecordingPage> {
       await _refresh();
     } on PlatformException catch (error) {
       if (mounted) {
-        setState(() => _error = '${error.code}: ${error.message ?? 'Stop failed'}');
+        setState(
+          () => _error = '${error.code}: ${error.message ?? 'Stop failed'}',
+        );
       }
     } on Object catch (error) {
       if (mounted) setState(() => _error = error);
@@ -168,14 +187,76 @@ class _RecordingPageState extends State<RecordingPage> {
     });
     try {
       final vehicles = await _bridge.listVehicles();
+      final nextId = selected == null
+          ? _selectedVehicleId
+          : selected.isEmpty
+          ? null
+          : selected;
+      final vehicleId = vehicles.any((vehicle) => vehicle.id == nextId)
+          ? nextId
+          : null;
+      final mounts = vehicleId == null
+          ? <MountProfile>[]
+          : await _bridge.listMounts(vehicleId);
       if (!mounted) return;
       setState(() {
         _vehicles = vehicles;
-        final nextId = selected == null ? _selectedVehicleId : selected.isEmpty ? null : selected;
-        _selectedVehicleId = vehicles.any((vehicle) => vehicle.id == nextId) ? nextId : null;
+        if (_selectedVehicleId != vehicleId ||
+            !mounts.any((mount) => mount.id == _selectedMountId)) {
+          _selectedMountId = null;
+        }
+        _selectedVehicleId = vehicleId;
+        _mounts = mounts;
       });
     } on PlatformException catch (error) {
-      if (mounted) setState(() => _error = '${error.code}: ${error.message ?? 'Vehicle request failed'}');
+      if (mounted)
+        setState(
+          () => _error =
+              '${error.code}: ${error.message ?? 'Vehicle request failed'}',
+        );
+    } on Object catch (error) {
+      if (mounted) setState(() => _error = error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _manageMounts() async {
+    final vehicleId = _selectedVehicleId;
+    if (vehicleId == null) return;
+    final selected = await Navigator.of(context).push<String>(
+      MaterialPageRoute<String>(
+        builder: (_) => MountProfilesScreen(
+          vehicleId: vehicleId,
+          selectedId: _selectedMountId,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final mounts = await _bridge.listMounts(vehicleId);
+      if (!mounted) return;
+      setState(() {
+        _mounts = mounts;
+        final nextId = selected == null
+            ? _selectedMountId
+            : selected.isEmpty
+            ? null
+            : selected;
+        _selectedMountId = mounts.any((mount) => mount.id == nextId)
+            ? nextId
+            : null;
+      });
+    } on PlatformException catch (error) {
+      if (mounted)
+        setState(
+          () => _error =
+              '${error.code}: ${error.message ?? 'Mount request failed'}',
+        );
     } on Object catch (error) {
       if (mounted) setState(() => _error = error);
     } finally {
@@ -186,12 +267,17 @@ class _RecordingPageState extends State<RecordingPage> {
   @override
   Widget build(BuildContext context) {
     final snapshot = _snapshot;
-    final isRecording = snapshot?.state == 'recording' ||
+    final isRecording =
+        snapshot?.state == 'recording' ||
         snapshot?.state == 'starting' ||
         snapshot?.state == 'stopping';
     String vehicleLabel = 'No vehicle selected';
     for (final vehicle in _vehicles) {
       if (vehicle.id == _selectedVehicleId) vehicleLabel = vehicle.name;
+    }
+    String mountLabel = 'No mount selected';
+    for (final mount in _mounts) {
+      if (mount.id == _selectedMountId) mountLabel = mount.name;
     }
 
     return Scaffold(
@@ -201,9 +287,13 @@ class _RecordingPageState extends State<RecordingPage> {
           IconButton(
             tooltip: 'Trip history',
             onPressed: () {
-              unawaited(Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const TripHistoryScreen()),
-              ));
+              unawaited(
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const TripHistoryScreen(),
+                  ),
+                ),
+              );
             },
             icon: const Icon(Icons.history),
           ),
@@ -232,6 +322,17 @@ class _RecordingPageState extends State<RecordingPage> {
                         ),
                       ),
                     ),
+                  if (!isRecording && _selectedVehicleId != null)
+                    Card(
+                      child: ListTile(
+                        title: const Text('Mount'),
+                        subtitle: Text(mountLabel),
+                        trailing: TextButton(
+                          onPressed: _busy ? null : _manageMounts,
+                          child: const Text('Choose mount'),
+                        ),
+                      ),
+                    ),
                   _RecordingCard(
                     snapshot: snapshot,
                     busy: _busy,
@@ -244,7 +345,10 @@ class _RecordingPageState extends State<RecordingPage> {
                     _ErrorCard(message: _error.toString()),
                   ],
                   const SizedBox(height: 20),
-                  Text('Sensor inventory', style: Theme.of(context).textTheme.titleLarge),
+                  Text(
+                    'Sensor inventory',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
                   const SizedBox(height: 8),
                   if (_sensors.isEmpty)
                     const Card(
@@ -317,8 +421,14 @@ class _RecordingCard extends StatelessWidget {
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                onPressed: busy ? null : isRecording ? onStop : onStart,
-                icon: Icon(isRecording ? Icons.stop : Icons.fiber_manual_record),
+                onPressed: busy
+                    ? null
+                    : isRecording
+                    ? onStop
+                    : onStart,
+                icon: Icon(
+                  isRecording ? Icons.stop : Icons.fiber_manual_record,
+                ),
                 label: Text(isRecording ? 'Stop recording' : 'Start trip'),
               ),
             ),
@@ -372,7 +482,12 @@ class _ErrorCard extends StatelessWidget {
       color: Theme.of(context).colorScheme.errorContainer,
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Text(message, style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer)),
+        child: Text(
+          message,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onErrorContainer,
+          ),
+        ),
       ),
     );
   }

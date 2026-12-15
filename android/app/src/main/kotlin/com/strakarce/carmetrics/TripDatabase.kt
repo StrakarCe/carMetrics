@@ -18,6 +18,8 @@ import com.strakarce.carmetrics.core.ArchiveExportResult
 import com.strakarce.carmetrics.core.ArchiveWriter
 import com.strakarce.carmetrics.core.RawValuesCodec
 import com.strakarce.carmetrics.core.VehicleProfileInput
+import com.strakarce.carmetrics.core.MountProfileInput
+import com.strakarce.carmetrics.core.Quaternion
 import java.util.UUID
 import java.io.Writer
 import java.io.OutputStream
@@ -51,8 +53,18 @@ data class VehicleProfile(
     val createdUtcMs: Long,
 )
 
+data class MountProfile(
+    val id: String,
+    val name: String,
+    val vehicleId: String,
+    val phoneToVehicle: Quaternion,
+    val createdUtcMs: Long,
+)
+
 class VehicleLimitException : IllegalStateException("At most 100 vehicle profiles are supported.")
 class VehicleInUseException : IllegalStateException("A recording is using this vehicle.")
+class MountLimitException : IllegalStateException("At most 100 mount profiles are supported.")
+class MountInUseException : IllegalStateException("A recording is using this mount.")
 class TripNotFoundException : IllegalStateException("The requested trip does not exist.")
 class TripStillRecordingException : IllegalStateException("Stop the trip before exporting it.")
 
@@ -92,6 +104,7 @@ class TripDatabase(context: Context) :
 
     override fun onCreate(db: SQLiteDatabase) {
         createVehiclesTable(db)
+        createMountsTable(db)
         db.execSQL(
             """
             CREATE TABLE trips (
@@ -107,7 +120,13 @@ class TripDatabase(context: Context) :
               error TEXT,
               vehicle_id TEXT REFERENCES vehicles(id) ON DELETE SET NULL,
               vehicle_name TEXT,
-              vehicle_kind TEXT
+              vehicle_kind TEXT,
+              mount_id TEXT REFERENCES mount_profiles(id) ON DELETE SET NULL,
+              mount_name TEXT,
+              mount_qw REAL,
+              mount_qx REAL,
+              mount_qy REAL,
+              mount_qz REAL
             )
             """.trimIndent(),
         )
@@ -186,6 +205,15 @@ class TripDatabase(context: Context) :
             db.execSQL("ALTER TABLE trips ADD COLUMN vehicle_name TEXT")
             db.execSQL("ALTER TABLE trips ADD COLUMN vehicle_kind TEXT")
         }
+        if (oldVersion < 4 && newVersion >= 4) {
+            createMountsTable(db)
+            db.execSQL("ALTER TABLE trips ADD COLUMN mount_id TEXT REFERENCES mount_profiles(id) ON DELETE SET NULL")
+            db.execSQL("ALTER TABLE trips ADD COLUMN mount_name TEXT")
+            db.execSQL("ALTER TABLE trips ADD COLUMN mount_qw REAL")
+            db.execSQL("ALTER TABLE trips ADD COLUMN mount_qx REAL")
+            db.execSQL("ALTER TABLE trips ADD COLUMN mount_qy REAL")
+            db.execSQL("ALTER TABLE trips ADD COLUMN mount_qz REAL")
+        }
         if (newVersion > DATABASE_VERSION) {
             throw IllegalStateException("No migration exists to database version $newVersion.")
         }
@@ -204,11 +232,33 @@ class TripDatabase(context: Context) :
         )
     }
 
-    fun createTrip(utcMs: Long, elapsedNs: Long, vehicleId: String?): String {
+    private fun createMountsTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE mount_profiles (
+              id TEXT PRIMARY KEY NOT NULL,
+              vehicle_id TEXT NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+              name TEXT NOT NULL,
+              qw REAL NOT NULL,
+              qx REAL NOT NULL,
+              qy REAL NOT NULL,
+              qz REAL NOT NULL,
+              created_utc_ms INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+    }
+
+    fun createTrip(utcMs: Long, elapsedNs: Long, vehicleId: String?, mountId: String?): String {
         val vehicle = if (vehicleId == null) {
             null
         } else {
             vehicleById(vehicleId) ?: throw IllegalArgumentException("The selected vehicle does not exist.")
+        }
+        val mount = if (mountId == null) null else {
+            val selected = mountById(mountId) ?: throw IllegalArgumentException("The selected mount does not exist.")
+            require(selected.vehicleId == vehicleId) { "The selected mount belongs to another vehicle." }
+            selected
         }
         val tripId = UUID.randomUUID().toString()
         val values = ContentValues().apply {
@@ -220,6 +270,14 @@ class TripDatabase(context: Context) :
                 put("vehicle_id", vehicle.id)
                 put("vehicle_name", vehicle.name)
                 put("vehicle_kind", vehicle.kind)
+            }
+            if (mount != null) {
+                put("mount_id", mount.id)
+                put("mount_name", mount.name)
+                put("mount_qw", mount.phoneToVehicle.w)
+                put("mount_qx", mount.phoneToVehicle.x)
+                put("mount_qy", mount.phoneToVehicle.y)
+                put("mount_qz", mount.phoneToVehicle.z)
             }
         }
 
@@ -316,6 +374,86 @@ class TripDatabase(context: Context) :
             return if (cursor.moveToFirst()) cursor.toVehicleProfile() else null
         }
     }
+
+    fun mountProfiles(vehicleId: String): List<MountProfile> =
+        readableDatabase.query(
+            "mount_profiles",
+            arrayOf("id", "name", "vehicle_id", "qw", "qx", "qy", "qz", "created_utc_ms"),
+            "vehicle_id = ?",
+            arrayOf(vehicleId),
+            null, null, "name COLLATE NOCASE ASC, id ASC",
+            MAX_MOUNTS.toString(),
+        ).use { cursor ->
+            val mounts = mutableListOf<MountProfile>()
+            while (cursor.moveToNext()) mounts.add(cursor.toMountProfile())
+            mounts
+        }
+
+    fun saveMount(id: String?, input: MountProfileInput, utcMs: Long): String {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            require(vehicleById(input.vehicleId) != null) { "The selected vehicle does not exist." }
+            val values = ContentValues().apply {
+                put("name", input.name)
+                put("vehicle_id", input.vehicleId)
+                put("qw", input.phoneToVehicle.w)
+                put("qx", input.phoneToVehicle.x)
+                put("qy", input.phoneToVehicle.y)
+                put("qz", input.phoneToVehicle.z)
+            }
+            val mountId = if (id == null) {
+                val count = db.rawQuery("SELECT COUNT(*) FROM mount_profiles", null).use { cursor ->
+                    check(cursor.moveToFirst())
+                    cursor.getLong(0)
+                }
+                if (count >= MAX_MOUNTS) throw MountLimitException()
+                UUID.randomUUID().toString().also {
+                    values.put("id", it)
+                    values.put("created_utc_ms", utcMs)
+                    db.insertOrThrow("mount_profiles", null, values)
+                }
+            } else {
+                val existing = mountById(id) ?: throw IllegalArgumentException("The selected mount does not exist.")
+                require(existing.vehicleId == input.vehicleId) { "A mount cannot be moved to another vehicle." }
+                ensureMountNotInUse(db, id)
+                check(db.update("mount_profiles", values, "id = ?", arrayOf(id)) == 1)
+                id
+            }
+            db.setTransactionSuccessful()
+            return mountId
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun deleteMount(id: String): Boolean {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            ensureMountNotInUse(db, id)
+            val deleted = db.delete("mount_profiles", "id = ?", arrayOf(id)) == 1
+            db.setTransactionSuccessful()
+            return deleted
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun ensureMountNotInUse(db: SQLiteDatabase, id: String) {
+        val inUse = db.query(
+            "trips", arrayOf("id"), "mount_id = ? AND state = ?",
+            arrayOf(id, "recording"), null, null, null, "1",
+        ).use { it.moveToFirst() }
+        if (inUse) throw MountInUseException()
+    }
+
+    private fun mountById(id: String): MountProfile? =
+        readableDatabase.query(
+            "mount_profiles",
+            arrayOf("id", "name", "vehicle_id", "qw", "qx", "qy", "qz", "created_utc_ms"),
+            "id = ?", arrayOf(id), null, null, null, "1",
+        ).use { cursor -> if (cursor.moveToFirst()) cursor.toMountProfile() else null }
 
     fun recordSensor(sensor: Sensor, sensorKey: String) {
         val values = ContentValues().apply {
@@ -713,6 +851,7 @@ class TripDatabase(context: Context) :
                 "id", "state", "started_utc_ms", "started_elapsed_ns", "ended_utc_ms",
                 "ended_elapsed_ns", "accepted_samples", "saved_samples", "dropped_samples",
                 "error", "vehicle_id", "vehicle_name", "vehicle_kind",
+                "mount_id", "mount_name", "mount_qw", "mount_qx", "mount_qy", "mount_qz",
             ),
             "id = ?",
             arrayOf(tripId),
@@ -731,6 +870,9 @@ class TripDatabase(context: Context) :
                 "saved_samples" to cursor.longText(7), "dropped_samples" to cursor.longText(8),
                 "error" to cursor.nullableText(9), "vehicle_id" to cursor.nullableText(10),
                 "vehicle_name" to cursor.nullableText(11), "vehicle_kind" to cursor.nullableText(12),
+                "mount_id" to cursor.nullableText(13), "mount_name" to cursor.nullableText(14),
+                "mount_qw" to cursor.doubleText(15), "mount_qx" to cursor.doubleText(16),
+                "mount_qy" to cursor.doubleText(17), "mount_qz" to cursor.doubleText(18),
             )
         }
 
@@ -797,9 +939,18 @@ class TripDatabase(context: Context) :
         createdUtcMs = getLong(3),
     )
 
+    private fun android.database.Cursor.toMountProfile() = MountProfile(
+        id = getString(0),
+        name = getString(1),
+        vehicleId = getString(2),
+        phoneToVehicle = Quaternion(getDouble(3), getDouble(4), getDouble(5), getDouble(6)),
+        createdUtcMs = getLong(7),
+    )
+
     companion object {
         private const val DATABASE_NAME = "roadtrack.db"
-        private const val DATABASE_VERSION = 3
+        private const val DATABASE_VERSION = 4
         private const val MAX_VEHICLES = 100
+        private const val MAX_MOUNTS = 100
     }
 }

@@ -39,8 +39,10 @@ Initial methods:
 | `getGnssSummary` | trip id | estimated distance, provider maximum speed and GNSS quality counters computed from stored fixes |
 | `exportGpx` | non-recording trip id | Android document picker followed by exported/skipped point counts, cancellation, or explicit error |
 | `exportCsv` | non-recording trip id | Android document picker followed by exported row count, cancellation, or explicit error |
-| `startTrip` | optional vehicle id | started trip id or explicit permission/storage/service error |
+| `exportJson`, `exportArchive` | non-recording trip id | Android document picker followed by export counts, cancellation, or explicit error |
+| `startTrip` | optional vehicle id and mount id | started trip id or explicit permission/storage/service error; a mount must belong to the chosen vehicle |
 | `listVehicles`, `saveVehicle`, `deleteVehicle` | vehicle details or id | local vehicle profiles or explicit validation/storage error |
+| `listMounts`, `saveMount`, `deleteMount` | vehicle id, mount details or id | vehicle-specific mount profiles or explicit validation/storage error |
 | `stopTrip` | trip id | final counters and completion state |
 | `getTripSummary` | trip id | stored summary |
 | `getMeasurements` | trip id, stream, cursor, limit | bounded ordered page |

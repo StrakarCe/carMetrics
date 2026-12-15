@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:roadtrack/main.dart';
+import 'package:roadtrack/mount_profiles_page.dart';
 import 'package:roadtrack/telemetry_bridge.dart';
 import 'package:roadtrack/vehicle_profiles_page.dart';
 
@@ -111,7 +112,58 @@ void main() {
     expect(await TelemetryBridge().startTrip(vehicleId: 'v1'), 'trip-1');
   });
 
-  testWidgets('records a trip with the vehicle selected in the interface', (
+  testWidgets('creates and deletes a mount profile', (tester) async {
+    final mounts = <Map<String, Object>>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'listMounts':
+          expect(call.arguments, {'vehicleId': 'v1'});
+          return mounts;
+        case 'saveMount':
+          final args = call.arguments as Map<Object?, Object?>;
+          expect(args['quaternion'], [1.0, 0.0, 0.0, 0.0]);
+          mounts.add({
+            'id': 'm1',
+            'vehicleId': 'v1',
+            'name': args['name']! as String,
+            'quaternion': args['quaternion']! as List<Object?>,
+            'createdUtcMs': 100,
+          });
+          return 'm1';
+        case 'deleteMount':
+          expect(call.arguments, {'id': 'm1'});
+          mounts.clear();
+          return null;
+        default:
+          throw PlatformException(code: 'unexpected_method');
+      }
+    });
+    await tester.pumpWidget(
+      const MaterialApp(home: MountProfilesScreen(vehicleId: 'v1')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add mount'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a mount name'), findsOneWidget);
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'Dashboard');
+    await tester.enterText(fields.at(1), '1');
+    await tester.enterText(fields.at(2), '0');
+    await tester.enterText(fields.at(3), '0');
+    await tester.enterText(fields.at(4), '0');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dashboard'), findsOneWidget);
+    await tester.tap(find.byTooltip('Delete Dashboard'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dashboard'), findsNothing);
+  });
+
+  testWidgets('records a trip with the selected vehicle and mount', (
     tester,
   ) async {
     var started = false;
@@ -143,8 +195,18 @@ void main() {
           ];
         case 'requestPermissions':
           return true;
+        case 'listMounts':
+          return [
+            <String, Object>{
+              'id': 'm1',
+              'vehicleId': 'v1',
+              'name': 'Dashboard',
+              'quaternion': [1.0, 0.0, 0.0, 0.0],
+              'createdUtcMs': 100,
+            },
+          ];
         case 'startTrip':
-          expect(call.arguments, {'vehicleId': 'v1'});
+          expect(call.arguments, {'vehicleId': 'v1', 'mountId': 'm1'});
           started = true;
           return 'trip-1';
         default:
@@ -159,6 +221,10 @@ void main() {
     await tester.tap(find.text('Bike'));
     await tester.pumpAndSettle();
     expect(find.text('Bike'), findsOneWidget);
+    await tester.tap(find.text('Choose mount'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dashboard'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Start trip'));
     await tester.pumpAndSettle();
     expect(started, isTrue);

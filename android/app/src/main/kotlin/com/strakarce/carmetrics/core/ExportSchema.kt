@@ -7,6 +7,7 @@ internal object ExportSchema {
         "record_type", "trip_id", "trip_state", "started_utc_ms", "started_elapsed_ns",
         "ended_utc_ms", "ended_elapsed_ns", "accepted_samples", "saved_samples",
         "dropped_samples", "error", "vehicle_id", "vehicle_name", "vehicle_kind",
+        "mount_id", "mount_name", "mount_qw", "mount_qx", "mount_qy", "mount_qz",
         "measurement_id", "elapsed_ns", "utc_ms", "sensor_key", "sensor_type", "sensor_name",
         "sensor_vendor", "sensor_version", "resolution", "max_range", "power_ma", "min_delay_us",
         "max_delay_us", "reporting_mode", "wake_up", "classification", "accuracy",
@@ -15,10 +16,11 @@ internal object ExportSchema {
         "vertical_accuracy_m", "speed_accuracy_mps", "bearing_accuracy_deg", "provider",
     )
     val textColumns = setOf(
-        "trip_id", "trip_state", "error", "vehicle_id", "vehicle_name", "vehicle_kind",
+        "trip_id", "trip_state", "error", "vehicle_id", "vehicle_name", "vehicle_kind", "mount_id", "mount_name",
         "sensor_key", "sensor_name", "sensor_vendor", "classification", "values_le_hex", "provider",
     )
     val decimalColumns = setOf(
+        "mount_qw", "mount_qx", "mount_qy", "mount_qz",
         "resolution", "max_range", "power_ma", "value_0", "value_1", "value_2", "value_3",
         "value_4", "latitude", "longitude", "altitude_m", "speed_mps", "bearing_deg",
         "horizontal_accuracy_m", "vertical_accuracy_m", "speed_accuracy_mps", "bearing_accuracy_deg",

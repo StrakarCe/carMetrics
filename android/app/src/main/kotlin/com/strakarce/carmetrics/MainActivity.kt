@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.database.sqlite.SQLiteException
 import com.strakarce.carmetrics.core.VehicleProfileInput
+import com.strakarce.carmetrics.core.MountProfileInput
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -56,7 +57,16 @@ class MainActivity : FlutterActivity() {
                     result,
                 )
                 "deleteVehicle" -> deleteVehicle(call.argument<String>("id"), result)
-                "startTrip" -> startTrip(call.argument<String>("vehicleId"), result)
+                "listMounts" -> listMounts(call.argument<String>("vehicleId"), result)
+                "saveMount" -> saveMount(
+                    call.argument<String>("id"),
+                    call.argument<String>("name"),
+                    call.argument<String>("vehicleId"),
+                    call.argument<Any>("quaternion"),
+                    result,
+                )
+                "deleteMount" -> deleteMount(call.argument<String>("id"), result)
+                "startTrip" -> startTrip(call.argument<String>("vehicleId"), call.argument<String>("mountId"), result)
                 "stopTrip" -> stopTrip(call.argument<String>("tripId"), result)
                 else -> result.notImplemented()
             }
@@ -345,9 +355,13 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun startTrip(vehicleId: String?, result: MethodChannel.Result) {
+    private fun startTrip(vehicleId: String?, mountId: String?, result: MethodChannel.Result) {
         if (vehicleId != null && vehicleId.isBlank()) {
             result.error("invalid_vehicle", "Vehicle identifier must not be blank.", null)
+            return
+        }
+        if (mountId != null && (mountId.isBlank() || vehicleId == null)) {
+            result.error("invalid_mount", "A mount requires a selected vehicle.", null)
             return
         }
         if (!hasRecordingPermissions()) {
@@ -374,7 +388,7 @@ class MainActivity : FlutterActivity() {
                         previousTrip = database.activeTrip()
                     }
                     val elapsedNs = SystemClock.elapsedRealtimeNanos()
-                    val tripId = database.createTrip(System.currentTimeMillis(), elapsedNs, vehicleId)
+                    val tripId = database.createTrip(System.currentTimeMillis(), elapsedNs, vehicleId, mountId)
                     TripState.reset(tripId)
                     val intent = Intent(applicationContext, TripRecordingService::class.java).apply {
                         action = TripRecordingService.ACTION_START
@@ -591,6 +605,101 @@ class MainActivity : FlutterActivity() {
                     }
                 } catch (error: VehicleInUseException) {
                     runOnUiThread { result.error("vehicle_in_use", error.message, null) }
+                } catch (error: SQLiteException) {
+                    runOnUiThread { result.error("database_error", error.message, null) }
+                } finally {
+                    database.close()
+                }
+            }
+        }
+    }
+
+    private fun listMounts(vehicleId: String?, result: MethodChannel.Result) {
+        if (vehicleId.isNullOrBlank()) {
+            result.error("invalid_vehicle", "Vehicle identifier is required.", null)
+            return
+        }
+        worker.execute {
+            val database = TripDatabase(applicationContext)
+            try {
+                val mounts = database.mountProfiles(vehicleId).map { mount ->
+                    mapOf(
+                        "id" to mount.id,
+                        "vehicleId" to mount.vehicleId,
+                        "name" to mount.name,
+                        "quaternion" to listOf(
+                            mount.phoneToVehicle.w, mount.phoneToVehicle.x,
+                            mount.phoneToVehicle.y, mount.phoneToVehicle.z,
+                        ),
+                        "createdUtcMs" to mount.createdUtcMs,
+                    )
+                }
+                runOnUiThread { result.success(mounts) }
+            } catch (error: SQLiteException) {
+                runOnUiThread { result.error("database_error", error.message, null) }
+            } finally {
+                database.close()
+            }
+        }
+    }
+
+    private fun saveMount(
+        id: String?,
+        name: String?,
+        vehicleId: String?,
+        rawQuaternion: Any?,
+        result: MethodChannel.Result,
+    ) {
+        if (id != null && id.isBlank()) {
+            result.error("invalid_mount", "Mount identifier must not be blank.", null)
+            return
+        }
+        val quaternion = (rawQuaternion as? List<*>)?.let { values ->
+            if (values.all { it is Number }) values.map { (it as Number).toDouble() } else null
+        }
+        val input = try {
+            MountProfileInput.validated(name, vehicleId, quaternion)
+        } catch (error: IllegalArgumentException) {
+            result.error("invalid_mount", error.message, null)
+            return
+        }
+        worker.execute {
+            synchronized(TripState) {
+                val database = TripDatabase(applicationContext)
+                try {
+                    val savedId = database.saveMount(id, input, System.currentTimeMillis())
+                    runOnUiThread { result.success(savedId) }
+                } catch (error: MountLimitException) {
+                    runOnUiThread { result.error("mount_limit", error.message, null) }
+                } catch (error: MountInUseException) {
+                    runOnUiThread { result.error("mount_in_use", error.message, null) }
+                } catch (error: IllegalArgumentException) {
+                    runOnUiThread { result.error("invalid_mount", error.message, null) }
+                } catch (error: SQLiteException) {
+                    runOnUiThread { result.error("database_error", error.message, null) }
+                } finally {
+                    database.close()
+                }
+            }
+        }
+    }
+
+    private fun deleteMount(id: String?, result: MethodChannel.Result) {
+        if (id.isNullOrBlank()) {
+            result.error("invalid_mount", "Mount identifier is required.", null)
+            return
+        }
+        worker.execute {
+            synchronized(TripState) {
+                val database = TripDatabase(applicationContext)
+                try {
+                    val deleted = database.deleteMount(id)
+                    runOnUiThread {
+                        if (deleted) result.success(null)
+                        else result.error("mount_not_found", "Mount profile not found.", null)
+                    }
+                } catch (error: MountInUseException) {
+                    runOnUiThread { result.error("mount_in_use", error.message, null) }
                 } catch (error: SQLiteException) {
                     runOnUiThread { result.error("database_error", error.message, null) }
                 } finally {

@@ -173,6 +173,38 @@ class VehicleProfile {
   }
 }
 
+class MountProfile {
+  const MountProfile({
+    required this.id,
+    required this.vehicleId,
+    required this.name,
+    required this.quaternion,
+    required this.createdUtcMs,
+  });
+
+  final String id;
+  final String vehicleId;
+  final String name;
+  final List<double> quaternion;
+  final int createdUtcMs;
+
+  factory MountProfile.fromMap(Map<Object?, Object?> map) {
+    final components = map['quaternion']! as List<Object?>;
+    if (components.length != 4) {
+      throw StateError('The native mount orientation is invalid.');
+    }
+    return MountProfile(
+      id: map['id']! as String,
+      vehicleId: map['vehicleId']! as String,
+      name: map['name']! as String,
+      quaternion: components
+          .map((value) => (value! as num).toDouble())
+          .toList(growable: false),
+      createdUtcMs: map['createdUtcMs']! as int,
+    );
+  }
+}
+
 class TripHistoryPage {
   const TripHistoryPage({required this.trips, required this.hasMore});
 
@@ -416,10 +448,55 @@ class TelemetryBridge {
     });
   }
 
-  Future<String> startTrip({String? vehicleId}) async {
+  Future<List<MountProfile>> listMounts(String vehicleId) async {
+    final result = await _methods.invokeListMethod<Object?>(
+      'listMounts',
+      <String, Object>{'vehicleId': vehicleId},
+    );
+    if (result == null) {
+      throw StateError('The native mount list is unavailable.');
+    }
+    return result
+        .map((item) => MountProfile.fromMap(item! as Map<Object?, Object?>))
+        .toList(growable: false);
+  }
+
+  Future<String> saveMount({
+    String? id,
+    required String vehicleId,
+    required String name,
+    required List<double> quaternion,
+  }) async {
+    final savedId = await _methods.invokeMethod<String>(
+      'saveMount',
+      <String, Object>{
+        if (id != null) 'id': id,
+        'vehicleId': vehicleId,
+        'name': name,
+        'quaternion': quaternion,
+      },
+    );
+    if (savedId == null || savedId.isEmpty) {
+      throw StateError('Native storage did not return a mount identifier.');
+    }
+    return savedId;
+  }
+
+  Future<void> deleteMount(String id) async {
+    await _methods.invokeMethod<void>('deleteMount', <String, Object>{
+      'id': id,
+    });
+  }
+
+  Future<String> startTrip({String? vehicleId, String? mountId}) async {
     final tripId = await _methods.invokeMethod<String>(
       'startTrip',
-      vehicleId == null ? null : <String, Object>{'vehicleId': vehicleId},
+      vehicleId == null && mountId == null
+          ? null
+          : <String, Object>{
+              if (vehicleId != null) 'vehicleId': vehicleId,
+              if (mountId != null) 'mountId': mountId,
+            },
     );
     if (tripId == null || tripId.isEmpty) {
       throw StateError('Native acquisition did not return a trip identifier.');

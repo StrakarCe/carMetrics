@@ -6,6 +6,8 @@ See [architecture.md](architecture.md), [database.md](database.md), [sensors.md]
 
 The prototype includes vehicle profiles, sensor inventory, measured callback rates, foreground trip recording, GPS/IMU samples, batched local SQLite writes, paginated trip history and an estimated GNSS summary with quality counters. GitHub Actions has produced a debug APK; acquisition and physical accuracy have not yet been validated on a device.
 
+Mount profiles are associated with a vehicle and accept an explicitly supplied phone-to-vehicle quaternion (`w, x, y, z`), normalized on save. Select the vehicle and then its mount before recording. The rotation is saved with the trip and included in structured exports, but calibration and vehicle-frame calculations are not yet integrated.
+
 To export a finished trip's GPS track, open its history entry and select **Export GPX**, then choose a local destination in Android's document picker. The export reports invalid points skipped and splits tracks at gaps; it does not contain IMU data.
 
 **Export CSV** saves trip metadata, sensor descriptions, raw sensor measurements and GPS measurements. Rows are grouped by record type; within each measurement type they are ordered by monotonic time. Missing values are `\N`. Text fields are JSON string literals inside CSV cells, preserving special characters and preventing spreadsheet formula interpretation; decode them as JSON to recover the original text. `values_le_hex` is the exact little-endian float vector; it is missing for older recordings whose full vector was not stored.
