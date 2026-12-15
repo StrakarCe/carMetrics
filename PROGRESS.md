@@ -40,6 +40,7 @@
 - Added the gravity-corrected absolute vertical G peak to the motion summary.
 - Added a paginated synchronized raw GPS/IMU timeline with a stable timestamp/source/id cursor and per-page scatter charts without interpolation.
 - Added a shared per-page chart time cursor with nearest GPS and selected accelerometer samples bounded to one second.
+- Added a paginated offline scatter trace of GPS positions without map tiles or invented connections.
 - Added an experimental motorcycle roll summary using identified calibration sensors and gyro bias, with gap rejection and a capped heuristic stability indicator; it is not physically validated.
 - Added streaming GPX export through Android's document picker, including gap segmentation and skipped-point reporting.
 - Added streaming CSV export of stored trip, sensor, raw vector and GPS fields, including explicit nulls and exact vector bytes.

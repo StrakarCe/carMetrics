@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import 'telemetry_bridge.dart';
 import 'trip_motion_page.dart';
+import 'trip_track_page.dart';
 
 enum _ExportFormat { gpx, csv, json, zip }
 
@@ -90,6 +91,17 @@ class _TripGnssScreenState extends State<TripGnssScreen> {
       appBar: AppBar(
         title: const Text('GNSS summary'),
         actions: [
+          IconButton(
+            tooltip: 'Offline GPS trace',
+            onPressed: widget.trip.state == 'recording'
+                ? null
+                : () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => TripTrackScreen(tripId: widget.trip.id),
+                    ),
+                  ),
+            icon: const Icon(Icons.route),
+          ),
           IconButton(
             tooltip: 'Motion analysis',
             onPressed: widget.trip.state == 'recording'

@@ -627,9 +627,10 @@ class TelemetryBridge {
   Future<TripTimelinePage> getTripTimeline(
     String tripId, {
     TimelineEntry? after,
+    bool gpsOnly = false,
   }) async {
     final result = await _methods.invokeMapMethod<Object?, Object?>(
-      'getTripTimeline',
+      gpsOnly ? 'getTripGpsTrack' : 'getTripTimeline',
       <String, Object>{
         'tripId': tripId,
         if (after != null) ...{

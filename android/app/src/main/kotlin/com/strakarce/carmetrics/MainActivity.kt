@@ -59,6 +59,14 @@ class MainActivity : FlutterActivity() {
                     call.argument<Any>("afterId"),
                     result,
                 )
+                "getTripGpsTrack" -> getTripTimeline(
+                    call.argument<String>("tripId"),
+                    call.argument<Any>("afterElapsedNs"),
+                    call.argument<Any>("afterSource"),
+                    call.argument<Any>("afterId"),
+                    result,
+                    gpsOnly = true,
+                )
                 "exportGpx" -> requestExport(call.argument<String>("tripId"), ExportFormat.GPX, result)
                 "exportCsv" -> requestExport(call.argument<String>("tripId"), ExportFormat.CSV, result)
                 "exportJson" -> requestExport(call.argument<String>("tripId"), ExportFormat.JSON, result)
@@ -650,6 +658,7 @@ class MainActivity : FlutterActivity() {
         afterSource: Any?,
         afterId: Any?,
         result: MethodChannel.Result,
+        gpsOnly: Boolean = false,
     ) {
         if (tripId.isNullOrBlank()) {
             result.error("invalid_trip", "A trip identifier is required.", null)
@@ -665,7 +674,7 @@ class MainActivity : FlutterActivity() {
             val elapsed = (afterElapsedNs as Number).toLong()
             val source = (afterSource as Number).toLong()
             val id = (afterId as Number).toLong()
-            if (elapsed < 0 || source !in 0L..1L || id <= 0) {
+            if (elapsed < 0 || source !in 0L..1L || id <= 0 || (gpsOnly && source != 1L)) {
                 result.error("invalid_cursor", "The timeline cursor is invalid.", null)
                 return
             }
@@ -674,7 +683,7 @@ class MainActivity : FlutterActivity() {
         worker.execute {
             val database = TripDatabase(applicationContext)
             try {
-                val timeline = database.timelinePage(tripId, cursor, 50)
+                val timeline = database.timelinePage(tripId, cursor, if (gpsOnly) 100 else 50, gpsOnly)
                 val rows = timeline.page.rows.map { row ->
                     mapOf(
                         "elapsedNs" to row.cursor.elapsedNs,

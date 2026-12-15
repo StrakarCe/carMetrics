@@ -40,6 +40,7 @@ Initial methods:
 | `getGnssSummary` | trip id | estimated distance, provider maximum speed and GNSS quality counters computed from stored fixes |
 | `getMotionSummary` | finished trip id | on-demand gravity-corrected vehicle-frame peaks, provisional event counts and sample quality counters, or an explicit unavailable reason |
 | `getTripTimeline` | finished trip id and optional `(elapsedNs, source, id)` cursor | up to 50 raw GPS and IMU records ordered on a shared monotonic timeline |
+| `getTripGpsTrack` | finished trip id and optional GPS `(elapsedNs, source, id)` cursor | up to 100 raw GPS records for the paginated offline trace |
 | `exportGpx` | non-recording trip id | Android document picker followed by exported/skipped point counts, cancellation, or explicit error |
 | `exportCsv` | non-recording trip id | Android document picker followed by exported row count, cancellation, or explicit error |
 | `exportJson`, `exportArchive` | non-recording trip id | Android document picker followed by export counts, cancellation, or explicit error |

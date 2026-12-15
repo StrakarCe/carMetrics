@@ -8,6 +8,7 @@ import 'package:roadtrack/trip_history_page.dart';
 import 'package:roadtrack/trip_motion_page.dart';
 import 'package:roadtrack/trip_lean_page.dart';
 import 'package:roadtrack/trip_timeline_page.dart';
+import 'package:roadtrack/trip_track_page.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -559,6 +560,91 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    'offline GPS trace pages positions and excludes invalid coordinates',
+    (tester) async {
+      final calls = <Map<Object?, Object?>>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'getTripGpsTrack');
+        final args = call.arguments as Map<Object?, Object?>;
+        calls.add(args);
+        if (args.containsKey('afterId')) {
+          return <String, Object>{
+            'rows': [
+              <String, Object?>{
+                'elapsedNs': 2000,
+                'offsetNs': 1000,
+                'source': 1,
+                'id': 4,
+                'latitude': null,
+                'longitude': null,
+                'speedMps': null,
+                'accuracy': null,
+              },
+            ],
+            'hasMore': false,
+          };
+        }
+        return <String, Object>{
+          'rows': [
+            <String, Object?>{
+              'elapsedNs': 1000,
+              'offsetNs': 0,
+              'source': 1,
+              'id': 1,
+              'latitude': 1.0,
+              'longitude': 179.9,
+              'speedMps': null,
+              'accuracy': 3.0,
+            },
+            <String, Object?>{
+              'elapsedNs': 1000,
+              'offsetNs': 0,
+              'source': 1,
+              'id': 2,
+              'latitude': 1.1,
+              'longitude': -179.9,
+              'speedMps': null,
+              'accuracy': 3.0,
+            },
+            <String, Object?>{
+              'elapsedNs': 1000,
+              'offsetNs': 0,
+              'source': 1,
+              'id': 3,
+              'latitude': 100.0,
+              'longitude': 1.0,
+              'speedMps': null,
+              'accuracy': 3.0,
+            },
+          ],
+          'hasMore': true,
+        };
+      });
+      await tester.pumpWidget(
+        const MaterialApp(home: TripTrackScreen(tripId: 'trip-1')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('2 coordinates in range · 1 invalid coordinates'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('without map tiles'), findsOneWidget);
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+      expect(calls.last, {
+        'tripId': 'trip-1',
+        'afterElapsedNs': 1000,
+        'afterSource': 1,
+        'afterId': 3,
+      });
+      expect(find.text('No valid GPS positions on this page.'), findsOneWidget);
+      await tester.tap(find.text('Previous'));
+      await tester.pumpAndSettle();
+      expect(calls.last, {'tripId': 'trip-1'});
+    },
+  );
 
   testWidgets('chart cursor selects nearby raw samples without bridging gaps', (
     tester,

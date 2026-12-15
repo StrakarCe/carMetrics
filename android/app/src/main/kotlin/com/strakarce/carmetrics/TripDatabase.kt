@@ -942,7 +942,7 @@ class TripDatabase(context: Context) :
         return TripLeanSummary(null, keys, calculator.summary())
     }
 
-    fun timelinePage(tripId: String, after: TimelineCursor?, limit: Int): TripTimelinePage {
+    fun timelinePage(tripId: String, after: TimelineCursor?, limit: Int, gpsOnly: Boolean = false): TripTimelinePage {
         require(limit in 1..100)
         val db = readableDatabase
         val started = db.query(
@@ -964,7 +964,7 @@ class TripDatabase(context: Context) :
             }
         }
         val (sensorWhere, sensorArgs) = predicate(0)
-        val sensorRows = db.rawQuery(
+        val sensorRows = if (gpsOnly) emptyList() else db.rawQuery(
             """
             SELECT r.elapsed_ns, r.id, r.sensor_key, s.android_type,
               r.value_0, r.value_1, r.value_2, r.accuracy
