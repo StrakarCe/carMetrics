@@ -18,6 +18,7 @@
 - Added schema version 2 to preserve complete raw sensor vectors as little-endian floats; version 1 rows retain only their originally stored components.
 - Serialized ingestion shutdown with sensor callbacks so that the writer cannot finish before an in-flight sample has been queued; reject overlapping starts and mark stale trips interrupted before starting a new one.
 - Added a paginated local trip history showing stored state, duration when available, sample counters and errors.
+- Added history search over saved vehicle-name snapshots and trip identifiers before pagination.
 - Added confirmed deletion of non-recording trips and their stored raw GPS/IMU data, with native active-trip protection.
 - Built a debug APK locally with history, GNSS summary, vehicle profiles, GPX and CSV export; Flutter analysis, widget tests and JVM tests passed without an emulator.
 - Built an optimized release-variant APK locally, signed with the Android debug key only; it is not a production-signed release.

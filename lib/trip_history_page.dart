@@ -16,6 +16,8 @@ class TripHistoryScreen extends StatefulWidget {
 
 class _TripHistoryScreenState extends State<TripHistoryScreen> {
   final _bridge = TelemetryBridge();
+  final _searchController = TextEditingController();
+  String _search = '';
   List<TripHistoryEntry> _trips = const [];
   bool _hasMore = false;
   bool _loading = false;
@@ -29,6 +31,23 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
     unawaited(_load(refresh: true));
   }
 
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _applySearch() {
+    if (_loading || _deleting) return;
+    setState(() {
+      _search = _searchController.text.trim();
+      _trips = const [];
+      _hasMore = false;
+      _loaded = false;
+    });
+    unawaited(_load(refresh: true));
+  }
+
   Future<void> _load({bool refresh = false}) async {
     if (_loading || _deleting) return;
     setState(() {
@@ -38,6 +57,7 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
     try {
       final page = await _bridge.getTripHistory(
         before: refresh || _trips.isEmpty ? null : _trips.last,
+        search: _search,
       );
       if (!mounted) return;
       setState(() {
@@ -123,6 +143,20 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16),
           children: [
+            TextField(
+              controller: _searchController,
+              maxLength: 128,
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => _applySearch(),
+              decoration: InputDecoration(
+                labelText: 'Search vehicle name or trip ID',
+                suffixIcon: IconButton(
+                  tooltip: 'Search trips',
+                  onPressed: _loading || _deleting ? null : _applySearch,
+                  icon: const Icon(Icons.search),
+                ),
+              ),
+            ),
             if (_error != null)
               Card(
                 color: Theme.of(context).colorScheme.errorContainer,
@@ -132,7 +166,13 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
                 ),
               ),
             if (_loaded && _trips.isEmpty && !_loading && !_hasMore)
-              const Card(child: ListTile(title: Text('No recorded trips'))),
+              Card(
+                child: ListTile(
+                  title: Text(
+                    _search.isEmpty ? 'No recorded trips' : 'No matching trips',
+                  ),
+                ),
+              ),
             for (final trip in _trips)
               _TripCard(
                 trip: trip,

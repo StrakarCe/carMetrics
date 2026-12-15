@@ -759,19 +759,21 @@ class TripDatabase(context: Context) :
     fun tripHistory(
         beforeStartedUtcMs: Long?,
         beforeId: String?,
+        search: String?,
         limit: Int,
     ): List<TripHistoryRow> {
         require(limit in 1..101)
         require((beforeStartedUtcMs == null) == (beforeId == null))
-        val selection = if (beforeId == null) {
-            null
-        } else {
-            "(started_utc_ms < ? OR (started_utc_ms = ? AND id < ?))"
+        require(search == null || search.length <= 128)
+        val clauses = mutableListOf<String>()
+        val args = mutableListOf<String>()
+        if (beforeId != null) {
+            clauses.add("(started_utc_ms < ? OR (started_utc_ms = ? AND id < ?))")
+            args.addAll(listOf(beforeStartedUtcMs.toString(), beforeStartedUtcMs.toString(), beforeId))
         }
-        val arguments = if (beforeId == null) {
-            null
-        } else {
-            arrayOf(beforeStartedUtcMs.toString(), beforeStartedUtcMs.toString(), beforeId)
+        if (!search.isNullOrBlank()) {
+            clauses.add("(instr(lower(coalesce(vehicle_name, '')), lower(?)) > 0 OR instr(lower(id), lower(?)) > 0)")
+            args.addAll(listOf(search, search))
         }
         readableDatabase.query(
             "trips",
@@ -780,8 +782,8 @@ class TripDatabase(context: Context) :
                 "accepted_samples", "saved_samples", "dropped_samples", "error",
                 "vehicle_name", "vehicle_kind",
             ),
-            selection,
-            arguments,
+            clauses.takeIf { it.isNotEmpty() }?.joinToString(" AND "),
+            args.takeIf { it.isNotEmpty() }?.toTypedArray(),
             null,
             null,
             "started_utc_ms DESC, id DESC",

@@ -45,6 +45,7 @@ class MainActivity : FlutterActivity() {
                 "getTripHistory" -> getTripHistory(
                     call.argument<Any>("beforeStartedUtcMs"),
                     call.argument<Any>("beforeId"),
+                    call.argument<Any>("search"),
                     result,
                 )
                 "deleteTrip" -> deleteTrip(call.argument<String>("tripId"), result)
@@ -486,6 +487,7 @@ class MainActivity : FlutterActivity() {
     private fun getTripHistory(
         beforeStartedUtcMs: Any?,
         beforeId: Any?,
+        search: Any?,
         result: MethodChannel.Result,
     ) {
         if (
@@ -496,12 +498,16 @@ class MainActivity : FlutterActivity() {
             result.error("invalid_cursor", "Both valid history cursor fields are required.", null)
             return
         }
+        if (search != null && (search !is String || search.length > 128)) {
+            result.error("invalid_search", "Search must be a string of at most 128 characters.", null)
+            return
+        }
         val timestamp = (beforeStartedUtcMs as? Number)?.toLong()
         val id = beforeId
         worker.execute {
             val database = TripDatabase(applicationContext)
             try {
-                val rows = database.tripHistory(timestamp, id, HISTORY_PAGE_SIZE + 1)
+                val rows = database.tripHistory(timestamp, id, search as String?, HISTORY_PAGE_SIZE + 1)
                 val entries = rows.take(HISTORY_PAGE_SIZE).map { trip ->
                     mapOf(
                         "id" to trip.id,

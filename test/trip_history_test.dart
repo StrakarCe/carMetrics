@@ -58,6 +58,54 @@ void main() {
     expect(find.text('Load more'), findsNothing);
   });
 
+  testWidgets('filters history across pages and can clear the filter', (
+    tester,
+  ) async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'getTripHistory');
+      calls.add(call);
+      final args = call.arguments as Map<Object?, Object?>?;
+      final isFiltered = args?['search'] == 'Bike';
+      final isNext = args?['beforeId'] == 'b';
+      return <String, Object>{
+        'trips': [
+          <String, Object?>{
+            'id': isNext ? 'a' : 'b',
+            'state': 'completed',
+            'startedUtcMs': 1000000000000,
+            'durationMs': 5000,
+            'acceptedSamples': 2,
+            'savedSamples': 2,
+            'droppedSamples': 0,
+            'error': null,
+            'vehicleName': isFiltered ? 'Bike' : 'Car',
+            'vehicleKind': 'car',
+          },
+        ],
+        'hasMore': isFiltered && !isNext,
+      };
+    });
+    await tester.pumpWidget(const MaterialApp(home: TripHistoryScreen()));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), ' Bike ');
+    await tester.tap(find.byTooltip('Search trips'));
+    await tester.pumpAndSettle();
+    expect(calls.last.arguments, {'search': 'Bike'});
+    await tester.tap(find.text('Load more'));
+    await tester.pumpAndSettle();
+    expect(calls.last.arguments, {
+      'search': 'Bike',
+      'beforeStartedUtcMs': 1000000000000,
+      'beforeId': 'b',
+    });
+    await tester.enterText(find.byType(TextField), '');
+    await tester.tap(find.byTooltip('Search trips'));
+    await tester.pumpAndSettle();
+    expect(calls.last.arguments, isNull);
+    expect(find.textContaining('Vehicle: Car'), findsOneWidget);
+  });
+
   testWidgets('deletes a finished trip only after confirmation', (
     tester,
   ) async {

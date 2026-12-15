@@ -15,6 +15,7 @@ The motion analysis accessible from a finished trip summarizes gravity-corrected
 The GNSS summary includes estimated mean speed over valid GPS intervals and estimated stopped time where both endpoint speeds and their reported accuracies allow classification. It shows classified coverage separately; missing, ambiguous, transition and gap intervals are excluded, so these are not full-trip guarantees.
 
 Finished or interrupted trips can be permanently deleted from history after confirmation. This removes their stored raw GPS and sensor samples as well; previously exported files remain untouched. Active recordings cannot be deleted.
+History can also be searched by the recorded vehicle name or trip ID; the search is applied before pagination, including for historical vehicle snapshots.
 
 The motion screen also opens a paginated synchronized timeline of raw GPS, accelerometer, gyroscope and gravity records, ordered on the shared monotonic clock. Each page can display scatter charts of GPS speed and a selected accelerometer's phone-frame X component on the same time interval. No points are interpolated or connected across gaps; charts use separate vertical scales and raw, uncalibrated values. Sensor rows show their first three components; complete vectors remain available in structured exports. Missing values are displayed as unavailable.
 

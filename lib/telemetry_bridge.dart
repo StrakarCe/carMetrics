@@ -538,15 +538,18 @@ class TelemetryBridge {
     return RecordingSnapshot.fromMap(result);
   }
 
-  Future<TripHistoryPage> getTripHistory({TripHistoryEntry? before}) async {
+  Future<TripHistoryPage> getTripHistory({
+    TripHistoryEntry? before,
+    String? search,
+  }) async {
+    final arguments = <String, Object>{
+      if (before != null) 'beforeStartedUtcMs': before.startedUtcMs,
+      if (before != null) 'beforeId': before.id,
+      if (search != null && search.isNotEmpty) 'search': search,
+    };
     final result = await _methods.invokeMapMethod<Object?, Object?>(
       'getTripHistory',
-      before == null
-          ? null
-          : <String, Object>{
-              'beforeStartedUtcMs': before.startedUtcMs,
-              'beforeId': before.id,
-            },
+      arguments.isEmpty ? null : arguments,
     );
     if (result == null) {
       throw StateError('The native trip history is unavailable.');
