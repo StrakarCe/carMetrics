@@ -124,6 +124,39 @@ class _RecordingPageState extends State<RecordingPage> {
   }
 
   Future<void> _start() async {
+    MountProfile? selectedMount;
+    for (final mount in _mounts) {
+      if (mount.id == _selectedMountId) selectedMount = mount;
+    }
+    final warnings = <String>[
+      if (_selectedVehicleId == null) 'No vehicle is selected.',
+      if (selectedMount == null)
+        'No mount orientation is selected. Vehicle-frame analysis will be unavailable.'
+      else if (selectedMount.calibrationQuality == null)
+        'This mount has no current stationary calibration. Calibrated analysis may be unavailable.',
+    ];
+    if (warnings.isNotEmpty) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Trip setup incomplete'),
+          content: Text(
+            '${warnings.join('\n\n')}\n\nYou can return to setup or record raw data anyway.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Return to setup'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Record anyway'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+    }
     setState(() {
       _busy = true;
       _error = null;

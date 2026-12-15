@@ -311,6 +311,16 @@ void main() {
 
     await tester.pumpWidget(const MaterialApp(home: RecordingPage()));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Start trip'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No vehicle is selected.'), findsOneWidget);
+    expect(
+      find.textContaining('No mount orientation is selected.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Return to setup'));
+    await tester.pumpAndSettle();
+    expect(started, isFalse);
     await tester.tap(find.text('Choose'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Bike'));
@@ -321,6 +331,18 @@ void main() {
     await tester.tap(find.text('Dashboard'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Start trip'));
+    await tester.pumpAndSettle();
+    expect(find.text('Trip setup incomplete'), findsOneWidget);
+    expect(
+      find.textContaining('no current stationary calibration'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Return to setup'));
+    await tester.pumpAndSettle();
+    expect(started, isFalse);
+    await tester.tap(find.text('Start trip'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Record anyway'));
     await tester.pumpAndSettle();
     expect(started, isTrue);
     expect(find.text('Stop recording'), findsOneWidget);
