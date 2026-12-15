@@ -853,7 +853,10 @@ class TripDatabase(context: Context) :
         val statistics = GnssStatistics()
         db.query(
             "gps_measurements",
-            arrayOf("elapsed_ns", "latitude", "longitude", "horizontal_accuracy_m", "speed_mps", "speed_accuracy_mps"),
+            arrayOf(
+                "elapsed_ns", "latitude", "longitude", "horizontal_accuracy_m", "speed_mps",
+                "speed_accuracy_mps", "altitude_m", "vertical_accuracy_m",
+            ),
             "trip_id = ?",
             arrayOf(tripId),
             null,
@@ -869,6 +872,8 @@ class TripDatabase(context: Context) :
                         horizontalAccuracyM = if (cursor.isNull(3)) null else cursor.getDouble(3),
                         speedMps = if (cursor.isNull(4)) null else cursor.getDouble(4),
                         speedAccuracyMps = if (cursor.isNull(5)) null else cursor.getDouble(5),
+                        altitudeM = if (cursor.isNull(6)) null else cursor.getDouble(6),
+                        verticalAccuracyM = if (cursor.isNull(7)) null else cursor.getDouble(7),
                     ),
                 )
             }

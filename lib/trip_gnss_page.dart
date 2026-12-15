@@ -169,6 +169,23 @@ class _TripGnssScreenState extends State<TripGnssScreen> {
                     '${(summary.speedCoveredDurationMs / 1000).toStringAsFixed(0)} s',
               ),
               _Metric(
+                title: 'Estimated GPS ascent',
+                value: summary.ascentM == null
+                    ? 'Not available'
+                    : '${summary.ascentM!.toStringAsFixed(0)} m',
+              ),
+              _Metric(
+                title: 'Estimated GPS descent',
+                value: summary.descentM == null
+                    ? 'Not available'
+                    : '${summary.descentM!.toStringAsFixed(0)} m',
+              ),
+              _Metric(
+                title: 'Time with usable GPS altitude',
+                value:
+                    '${(summary.altitudeCoveredDurationMs / 1000).toStringAsFixed(0)} s',
+              ),
+              _Metric(
                 title: 'Time covered by valid GPS intervals',
                 value:
                     '${(summary.coveredDurationMs / 1000).toStringAsFixed(0)} s',
@@ -186,6 +203,7 @@ class _TripGnssScreenState extends State<TripGnssScreen> {
                 'Mean speed uses estimated distance and only valid intervals, not the full trip. '
                 'Stopped time counts only intervals whose endpoint speeds plus reported uncertainties '
                 'are at most 0.5 m/s; missing, uncertain and transition intervals are excluded. '
+                'Ascent and descent use uncertain GPS altitude and may miss smaller changes. '
                 'Speed is reported by the GPS provider and is not certified.',
               ),
             ],

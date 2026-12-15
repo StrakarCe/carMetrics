@@ -267,6 +267,7 @@ void main() {
         'coveredDurationMs': 0,
         'maxProviderSpeedMps': null,
         'speedCoveredDurationMs': 0,
+        'altitudeCoveredDurationMs': 0,
         'validFixes': 1,
         'rejectedFixes': 1,
         'gaps': 1,
@@ -279,7 +280,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('GNSS summary'), findsOneWidget);
-    expect(find.text('Not available'), findsNWidgets(4));
+    expect(find.text('Not available'), findsNWidgets(6));
     expect(find.text('0.00 km'), findsNothing);
     await tester.tap(find.byTooltip('Motion analysis'));
     await tester.pumpAndSettle();
@@ -301,6 +302,9 @@ void main() {
         'meanCoveredSpeedMps': 10.0,
         'stoppedDurationMs': 2000,
         'speedCoveredDurationMs': 5000,
+        'ascentM': 23.0,
+        'descentM': 12.0,
+        'altitudeCoveredDurationMs': 7000,
         'validFixes': 5,
         'rejectedFixes': 0,
         'gaps': 0,
@@ -326,6 +330,9 @@ void main() {
     expect(find.text('36.0 km/h'), findsOneWidget);
     expect(find.text('2 s'), findsOneWidget);
     expect(find.text('5 s'), findsOneWidget);
+    expect(find.text('23 m'), findsOneWidget);
+    expect(find.text('12 m'), findsOneWidget);
+    expect(find.text('7 s'), findsOneWidget);
   });
 
   testWidgets('exports GPX, CSV, JSON and ZIP from the menu', (tester) async {
@@ -360,6 +367,7 @@ void main() {
         'coveredDurationMs': 0,
         'maxProviderSpeedMps': null,
         'speedCoveredDurationMs': 0,
+        'altitudeCoveredDurationMs': 0,
         'validFixes': 1,
         'rejectedFixes': 0,
         'gaps': 0,

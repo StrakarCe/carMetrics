@@ -12,7 +12,7 @@ Starting without a vehicle, mount or current mount calibration requires acknowle
 
 The motion analysis accessible from a finished trip summarizes gravity-corrected acceleration using the recorded mount orientation. It displays the selected sensor keys, rejected-sample count and provisional event counts. It does not apply calibration bias or filtering; missing orientation or sensor data is reported rather than replaced with zero. These estimates are not certified.
 
-The GNSS summary includes estimated mean speed over valid GPS intervals and estimated stopped time where both endpoint speeds and their reported accuracies allow classification. It shows classified coverage separately; missing, ambiguous, transition and gap intervals are excluded, so these are not full-trip guarantees.
+The GNSS summary includes estimated mean speed over valid GPS intervals, estimated stopped time where both endpoint speeds and their reported accuracies allow classification, and estimated ascent/descent from altitude with usable vertical accuracy. It shows coverage separately; missing, ambiguous, transition and gap intervals are excluded, so these are not full-trip guarantees.
 
 Finished or interrupted trips can be permanently deleted from history after confirmation. This removes their stored raw GPS and sensor samples as well; previously exported files remain untouched. Active recordings cannot be deleted.
 History can also be searched by the recorded vehicle name or trip ID; the search is applied before pagination, including for historical vehicle snapshots.

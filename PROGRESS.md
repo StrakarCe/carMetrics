@@ -24,6 +24,7 @@
 - Built an optimized release-variant APK locally, signed with the Android debug key only; it is not a production-signed release.
 - Added an on-demand GNSS summary with estimated distance, provider speed and explicit quality/gap counters; provisional limits are documented in `algorithms.md`.
 - Added estimated mean speed over valid GPS coverage and conservative stopped-time classification with explicit speed coverage.
+- Added provisional GPS ascent/descent with vertical-accuracy checks, gap/spike rejection and altitude coverage.
 - Added local vehicle profile creation, editing, deletion and trip selection, with a forward SQLite migration and historical name/type snapshots.
 - Added vehicle-specific mount profiles, explicit orientation quaternions, trip selection and historical orientation snapshots with SQLite migration v4.
 - Added a bounded foreground stationary calibration, stability rejection, persistence and orientation revision tracking with SQLite migration v5.

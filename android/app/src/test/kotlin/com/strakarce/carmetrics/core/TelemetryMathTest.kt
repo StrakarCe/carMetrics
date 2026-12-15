@@ -455,6 +455,32 @@ class TelemetryMathTest {
     }
 
     @Test
+    fun gnssElevationRejectsMissingAccuracyGapsAndAltitudeSpikes() {
+        val statistics = GnssStatistics()
+        fun add(seconds: Long, altitude: Double?, accuracy: Double?) = statistics.add(
+            GnssFix(
+                seconds * 1_000_000_000L, 0.0, 0.0, 2.0, null,
+                altitudeM = altitude, verticalAccuracyM = accuracy,
+            ),
+        )
+        add(0, 100.0, 3.0)
+        assertNull(statistics.summary().ascentM)
+        add(1, 102.0, 3.0)
+        add(2, 108.0, 3.0)
+        add(3, 99.0, 3.0)
+        add(4, 101.0, null)
+        add(5, 200.0, 3.0)
+        add(6, 209.0, 3.0)
+        add(30, 250.0, 3.0)
+        add(31, 9999.0, 3.0)
+        add(32, 9998.0, 3.0)
+        val summary = statistics.summary()
+        assertEquals(17.0, summary.ascentM!!, 0.0)
+        assertEquals(9.0, summary.descentM!!, 0.0)
+        assertEquals(5_000L, summary.altitudeCoveredDurationMs)
+    }
+
+    @Test
     fun closingIngestionWaitsForAnInFlightSample() {
         val gate = IngestionGate()
         val entered = CountDownLatch(1)
