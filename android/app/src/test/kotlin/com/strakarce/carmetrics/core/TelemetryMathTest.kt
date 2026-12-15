@@ -5,10 +5,23 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertArrayEquals
 import org.junit.Test
 import kotlin.math.PI
 
 class TelemetryMathTest {
+    @Test
+    fun rawSensorVectorRoundTripsAllComponents() {
+        val values = floatArrayOf(1f, -2f, 3f, 4f, 5f, 6f, 7f)
+
+        assertArrayEquals(values, RawValuesCodec.decode(RawValuesCodec.encode(values)), 0f)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rawSensorVectorRejectsTruncatedBinaryData() {
+        RawValuesCodec.decode(byteArrayOf(1, 2, 3))
+    }
+
     @Test
     fun quaternionRotatesPhoneAxesIntoVehicleFrame() {
         val rotation = Quaternion.fromAxisAngle(Vec3(0.0, 0.0, 1.0), PI / 2.0)
@@ -114,5 +127,14 @@ class TelemetryMathTest {
         assertEquals("acceleration", event?.kind)
         assertEquals(400_000_000L, event?.durationNs)
         assertNull(detector.flush())
+    }
+
+    @Test
+    fun longitudinalDetectorDoesNotBridgeMissingSamples() {
+        val detector = LongitudinalEventDetector(2.0, 1.0, 300_000_000, 500_000_000)
+
+        assertNull(detector.add(0, -3.0))
+        assertNull(detector.add(1_000_000_000, -3.0))
+        assertNull(detector.add(1_100_000_000, 0.0))
     }
 }

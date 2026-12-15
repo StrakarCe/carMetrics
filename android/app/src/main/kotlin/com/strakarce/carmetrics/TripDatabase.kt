@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.hardware.Sensor
+import com.strakarce.carmetrics.core.RawValuesCodec
 import java.util.UUID
 
 data class TripRow(
@@ -99,7 +100,8 @@ class TripDatabase(context: Context) :
               value_1 REAL,
               value_2 REAL,
               value_3 REAL,
-              value_4 REAL
+              value_4 REAL,
+              values_blob BLOB
             )
             """.trimIndent(),
         )
@@ -132,7 +134,12 @@ class TripDatabase(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        throw IllegalStateException("No migration exists from database version $oldVersion to $newVersion.")
+        if (oldVersion < 2 && newVersion >= 2) {
+            db.execSQL("ALTER TABLE raw_measurements ADD COLUMN values_blob BLOB")
+        }
+        if (newVersion > DATABASE_VERSION) {
+            throw IllegalStateException("No migration exists to database version $newVersion.")
+        }
     }
 
     fun createTrip(utcMs: Long, elapsedNs: Long): String {
@@ -202,8 +209,8 @@ class TripDatabase(context: Context) :
             """
             INSERT INTO raw_measurements
               (trip_id, sensor_key, elapsed_ns, utc_ms, accuracy,
-               value_0, value_1, value_2, value_3, value_4)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               value_0, value_1, value_2, value_3, value_4, values_blob)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """.trimIndent(),
         )
         try {
@@ -221,6 +228,7 @@ class TripDatabase(context: Context) :
                         statement.bindNull(index + 6)
                     }
                 }
+                statement.bindBlob(11, RawValuesCodec.encode(sample.values))
                 statement.executeInsert()
             }
         } finally {
@@ -344,6 +352,6 @@ class TripDatabase(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "roadtrack.db"
-        private const val DATABASE_VERSION = 1
+        private const val DATABASE_VERSION = 2
     }
 }

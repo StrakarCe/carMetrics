@@ -2,7 +2,7 @@
 
 Kotlin owns one SQLite database in the app-private files directory. The Android service is its only writer. All inserts happen on a dedicated writer thread in transactions; UI queries are paginated and run off the main thread.
 
-The current prototype implementation is schema version 1 and contains `trips`, `sensors`, `raw_measurements`, and `gps_measurements`. The fuller logical model below is the planned application schema, not yet present in the prototype. Adding it requires a forward migration (schema version 2 or later); existing data must be retained. The current code refuses an unknown migration rather than destructively rebuilding the database.
+The current prototype implementation is schema version 2 and contains `trips`, `sensors`, `raw_measurements`, and `gps_measurements`. `raw_measurements.values_blob` stores every source component as ordered little-endian IEEE 754 32-bit floats. The first five values are also kept in the original columns for compatibility. Rows recorded before migration have a null blob: their original values beyond the first five cannot be recovered. The fuller logical model below is planned, not yet present in the prototype; adding it requires a forward migration and existing data must be retained.
 
 ## Planned full schema
 

@@ -20,7 +20,7 @@ Keep raw acceleration, gravity-corrected acceleration, filtered acceleration and
 - Distance: integrate only consecutive valid GNSS fixes; reject/flag fixes whose accuracy is unavailable or outside configured bounds; preserve gaps and avoid invented positions.
 - Speed: retain provider speed and accuracy; derive a secondary GPS speed only for sufficiently spaced valid fixes and label it as derived.
 - Filtering: deterministic low-pass or complementary filters with explicit sample delta and reset on large time gaps.
-- Events: the current standalone longitudinal detector provides hysteresis, minimum duration and peak tracking. Cooldown, position, speed context, quality, persistence and UI integration remain to be implemented.
+- Events: the current standalone longitudinal detector provides hysteresis, minimum duration, gap detection and peak tracking. Cooldown, position, speed context, quality, persistence and UI integration remain to be implemented.
 - Lean: fuse gyroscope integration with gravity/rotation-vector correction; dynamic acceleration degrades confidence. Motorcycle lean is an estimate and must not be presented as certified.
 
 Thresholds and estimator parameters require simulation fixtures and physical validation before user-facing performance claims.

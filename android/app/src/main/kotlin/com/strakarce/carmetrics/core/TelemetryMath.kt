@@ -316,6 +316,7 @@ class LongitudinalEventDetector(
     private val startThresholdMps2: Double = 0.25 * STANDARD_GRAVITY,
     private val stopThresholdMps2: Double = 0.15 * STANDARD_GRAVITY,
     private val minimumDurationNs: Long = 300_000_000,
+    private val maximumGapNs: Long = 500_000_000,
 ) {
     private var activeKind: String? = null
     private var startElapsedNs = 0L
@@ -325,6 +326,7 @@ class LongitudinalEventDetector(
     init {
         require(startThresholdMps2 > stopThresholdMps2 && stopThresholdMps2 >= 0.0)
         require(minimumDurationNs >= 0)
+        require(maximumGapNs > 0)
     }
 
     fun add(elapsedNs: Long, longitudinalMps2: Double): DrivingEvent? {
@@ -337,6 +339,11 @@ class LongitudinalEventDetector(
         }
 
         require(elapsedNs >= lastActiveElapsedNs) { "Event timestamps must not move backward." }
+        if (elapsedNs - lastActiveElapsedNs > maximumGapNs) {
+            val completed = finish(lastActiveElapsedNs)
+            if (currentKind != null) begin(currentKind, elapsedNs, longitudinalMps2)
+            return completed
+        }
         val sameDirection = kindAt(longitudinalMps2, stopThresholdMps2) == active
         if (sameDirection) {
             lastActiveElapsedNs = elapsedNs
@@ -373,8 +380,8 @@ class LongitudinalEventDetector(
     }
 
     private fun kindAt(value: Double, threshold: Double): String? = when {
-        value >= threshold -> "acceleration"
-        value <= -threshold -> "braking"
+        value > 0.0 && value >= threshold -> "acceleration"
+        value < 0.0 && value <= -threshold -> "braking"
         else -> null
     }
 }

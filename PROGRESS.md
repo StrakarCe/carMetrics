@@ -11,8 +11,9 @@
 - Added a runtime manifest without the `INTERNET` permission and explicit recording permissions/notification.
 - Added GitHub Actions to analyze and build a debug APK on pushes, pull requests, and manual dispatch, then upload it as an artifact.
 - Added pure Kotlin coordinate, calibration, acceleration, filtering and longitudinal-event primitives with JVM unit tests.
-- Ran 7 pure JVM tests locally using the Kotlin compiler and JUnit bundled with IntelliJ; no Android emulator was used.
+- Ran pure JVM tests locally using the Kotlin compiler and JUnit bundled with IntelliJ; no Android emulator was used.
 - Compiled native Kotlin against the installed Android 36 API using temporary Flutter channel stubs; this does not replace a real Flutter/Gradle build.
+- Added schema version 2 to preserve complete raw sensor vectors as little-endian floats; version 1 rows retain only their originally stored components.
 - Fixed the previous GitHub Actions analyzer failure with a narrowly scoped Flutter Material import deprecation suppression, pending migration to the replacement library.
 
 ## In progress
