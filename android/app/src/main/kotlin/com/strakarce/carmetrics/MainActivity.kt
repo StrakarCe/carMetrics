@@ -49,6 +49,7 @@ class MainActivity : FlutterActivity() {
                 )
                 "getGnssSummary" -> getGnssSummary(call.argument<String>("tripId"), result)
                 "getMotionSummary" -> getMotionSummary(call.argument<String>("tripId"), result)
+                "getLeanSummary" -> getLeanSummary(call.argument<String>("tripId"), result)
                 "getTripTimeline" -> getTripTimeline(
                     call.argument<String>("tripId"),
                     call.argument<Any>("afterElapsedNs"),
@@ -550,6 +551,47 @@ class MainActivity : FlutterActivity() {
                         )
                     }
                 }
+            } catch (error: SQLiteException) {
+                runOnUiThread { result.error("database_error", error.message, null) }
+            } finally {
+                database.close()
+            }
+        }
+    }
+
+    private fun getLeanSummary(tripId: String?, result: MethodChannel.Result) {
+        if (tripId.isNullOrBlank()) {
+            result.error("invalid_trip", "A trip identifier is required.", null)
+            return
+        }
+        worker.execute {
+            val database = TripDatabase(applicationContext)
+            try {
+                val summary = database.leanSummary(tripId)
+                val measurements = summary.measurements
+                runOnUiThread {
+                    result.success(
+                        mapOf(
+                            "reason" to summary.reason,
+                            "accelerometerKey" to summary.sensorKeys?.accelerometer,
+                            "gravityKey" to summary.sensorKeys?.gravity,
+                            "gyroscopeKey" to summary.sensorKeys?.gyroscope,
+                            "maxAbsoluteDegrees" to measurements?.maxAbsoluteDegrees,
+                            "peakQuality" to measurements?.peakQuality,
+                            "validSamples" to measurements?.validSamples,
+                            "rejectedSamples" to measurements?.rejectedSamples,
+                            "gaps" to measurements?.gaps,
+                        ),
+                    )
+                }
+            } catch (error: TripNotFoundException) {
+                runOnUiThread { result.error("trip_not_found", error.message, null) }
+            } catch (error: TripStillRecordingException) {
+                runOnUiThread { result.error("trip_active", error.message, null) }
+            } catch (error: IllegalArgumentException) {
+                runOnUiThread { result.error("lean_invalid", error.message, null) }
+            } catch (error: IOException) {
+                runOnUiThread { result.error("lean_unavailable", error.message, null) }
             } catch (error: SQLiteException) {
                 runOnUiThread { result.error("database_error", error.message, null) }
             } finally {

@@ -16,7 +16,7 @@ Mount profiles are reusable configuration (vehicle kind, mount location, phone-t
 6. Store the selected mount profile's explicit orientation with the trip; automatic orientation initialization is not implemented.
 7. Persist the calibration, sensor identities, sample window summary, quality values and algorithm version; allow retry if quality is insufficient. Calibrations created before schema version 6 have unknown sensor identities and must not be assumed to match a recorded sensor.
 
-Thresholds must be tuned with test fixtures and physical devices; they are not yet established. The UI reports acceptance or rejection and measured stability. Accepted calibrations are linked to subsequent trips only while the mount orientation revision is unchanged. Stored bias values are not yet applied to measurements.
+Thresholds must be tuned with test fixtures and physical devices; they are not yet established. The UI reports acceptance or rejection and measured stability. Accepted calibrations are linked to subsequent trips only while the mount orientation revision is unchanged. The experimental lean estimate subtracts gyro bias only when all three sensor identities are known and match the recorded streams. Other calculated streams do not yet apply stored bias values.
 
 ## Limitations
 

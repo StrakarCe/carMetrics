@@ -21,10 +21,11 @@
 - Added an on-demand GNSS summary with estimated distance, provider speed and explicit quality/gap counters; provisional limits are documented in `algorithms.md`.
 - Added local vehicle profile creation, editing, deletion and trip selection, with a forward SQLite migration and historical name/type snapshots.
 - Added vehicle-specific mount profiles, explicit orientation quaternions, trip selection and historical orientation snapshots with SQLite migration v4.
-- Added a bounded foreground stationary calibration, stability rejection, persistence and orientation revision tracking with SQLite migration v5; values are not yet applied to calculated streams.
+- Added a bounded foreground stationary calibration, stability rejection, persistence and orientation revision tracking with SQLite migration v5.
 - Added sensor identity traceability for new calibrations with SQLite migration v6; identities for pre-v6 calibrations remain unknown.
 - Added an on-demand motion summary using the saved mount orientation and bounded accelerometer/gravity pairing, with estimated peaks, provisional event counts and rejected-sample reporting.
 - Added a paginated synchronized raw GPS/IMU timeline with a stable timestamp/source/id cursor and per-page scatter charts without interpolation.
+- Added an experimental motorcycle roll summary using identified calibration sensors and gyro bias, with gap rejection and a capped heuristic stability indicator; it is not physically validated.
 - Added streaming GPX export through Android's document picker, including gap segmentation and skipped-point reporting.
 - Added streaming CSV export of stored trip, sensor, raw vector and GPS fields, including explicit nulls and exact vector bytes.
 - Added streaming JSON export and ZIP archives with JSON, GPX, a manifest and SHA-256 integrity hashes.
@@ -39,8 +40,8 @@
 
 - Runtime verification of sensor inventory, real observed-frequency diagnostics, and callback registration state.
 - Runtime verification of the foreground service, durable trip capture, batched writes and interruption recovery.
-- Apply calibration in versioned calculated streams.
-- Additional GNSS statistics, longer-window analysis and motorcycle lean/confidence estimation.
+- Apply calibration in other versioned calculated streams.
+- Additional GNSS statistics, longer-window analysis and physical validation of motorcycle lean estimation.
 - Flutter live-trip details, summaries and analysis screens.
 - Automated and physical-device validation.
 

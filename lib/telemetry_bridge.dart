@@ -291,6 +291,42 @@ class GnssTripSummary {
   }
 }
 
+class LeanTripSummary {
+  const LeanTripSummary({
+    required this.reason,
+    this.accelerometerKey,
+    this.gravityKey,
+    this.gyroscopeKey,
+    this.maxAbsoluteDegrees,
+    this.peakQuality,
+    this.validSamples,
+    this.rejectedSamples,
+    this.gaps,
+  });
+
+  final String? reason;
+  final String? accelerometerKey;
+  final String? gravityKey;
+  final String? gyroscopeKey;
+  final double? maxAbsoluteDegrees;
+  final double? peakQuality;
+  final int? validSamples;
+  final int? rejectedSamples;
+  final int? gaps;
+
+  factory LeanTripSummary.fromMap(Map<Object?, Object?> map) => LeanTripSummary(
+    reason: map['reason'] as String?,
+    accelerometerKey: map['accelerometerKey'] as String?,
+    gravityKey: map['gravityKey'] as String?,
+    gyroscopeKey: map['gyroscopeKey'] as String?,
+    maxAbsoluteDegrees: (map['maxAbsoluteDegrees'] as num?)?.toDouble(),
+    peakQuality: (map['peakQuality'] as num?)?.toDouble(),
+    validSamples: map['validSamples'] as int?,
+    rejectedSamples: map['rejectedSamples'] as int?,
+    gaps: map['gaps'] as int?,
+  );
+}
+
 class TimelineEntry {
   const TimelineEntry({
     required this.elapsedNs,
@@ -529,6 +565,17 @@ class TelemetryBridge {
       throw StateError('The native motion summary is unavailable.');
     }
     return MotionTripSummary.fromMap(result);
+  }
+
+  Future<LeanTripSummary> getLeanSummary(String tripId) async {
+    final result = await _methods.invokeMapMethod<Object?, Object?>(
+      'getLeanSummary',
+      <String, Object>{'tripId': tripId},
+    );
+    if (result == null) {
+      throw StateError('The native lean estimate is unavailable.');
+    }
+    return LeanTripSummary.fromMap(result);
   }
 
   Future<TripTimelinePage> getTripTimeline(

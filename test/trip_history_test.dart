@@ -6,6 +6,7 @@ import 'package:roadtrack/telemetry_bridge.dart';
 import 'package:roadtrack/trip_gnss_page.dart';
 import 'package:roadtrack/trip_history_page.dart';
 import 'package:roadtrack/trip_motion_page.dart';
+import 'package:roadtrack/trip_lean_page.dart';
 import 'package:roadtrack/trip_timeline_page.dart';
 
 void main() {
@@ -291,6 +292,61 @@ void main() {
       300,
     );
     expect(find.textContaining('not physically validated'), findsOneWidget);
+  });
+
+  testWidgets(
+    'lean estimate reports unavailable calibration without inventing an angle',
+    (tester) async {
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'getLeanSummary');
+        expect(call.arguments, {'tripId': 'trip-1'});
+        return <String, Object?>{
+          'reason': 'No stationary calibration was associated with this trip.',
+        };
+      });
+      await tester.pumpWidget(
+        const MaterialApp(home: TripLeanScreen(tripId: 'trip-1')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('No stationary calibration was associated with this trip.'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('not validated on a physical device'),
+        findsOneWidget,
+      );
+      expect(find.text('0.0°'), findsNothing);
+    },
+  );
+
+  testWidgets('lean estimate labels the capped score as heuristic', (
+    tester,
+  ) async {
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async => <String, Object?>{
+        'reason': null,
+        'accelerometerKey': 'accel',
+        'gravityKey': 'gravity',
+        'gyroscopeKey': 'gyro',
+        'maxAbsoluteDegrees': 20.0,
+        'peakQuality': 0.5,
+        'validSamples': 70,
+        'rejectedSamples': 2,
+        'gaps': 1,
+      },
+    );
+    await tester.pumpWidget(
+      const MaterialApp(home: TripLeanScreen(tripId: 'trip-1')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('20.0°'), findsOneWidget);
+    expect(find.text('50%'), findsOneWidget);
+    expect(
+      find.textContaining('not a probability or accuracy guarantee'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('timeline paginates equal timestamps using the complete cursor', (

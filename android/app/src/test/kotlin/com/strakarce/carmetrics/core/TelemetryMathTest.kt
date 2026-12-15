@@ -24,6 +24,63 @@ import kotlin.math.PI
 
 class TelemetryMathTest {
     @Test
+    fun leanSummaryRequiresAStableSegmentAndCorrectsGyroscopeBias() {
+        val radians = Math.toRadians(20.0)
+        val gravity = Vec3(0.0, STANDARD_GRAVITY * kotlin.math.sin(radians), STANDARD_GRAVITY * kotlin.math.cos(radians))
+        val bias = Vec3(0.02, 0.0, 0.0)
+        val calculator = LeanSummaryCalculator(Quaternion.IDENTITY, bias, 0.9)
+        for (index in 0..60) {
+            val time = index * 20_000_000L
+            calculator.addGravity(time, gravity)
+            calculator.addAcceleration(time, gravity)
+            calculator.addGyroscope(time, bias)
+        }
+        val stable = calculator.summary()
+        assertEquals(20.0, stable.maxAbsoluteDegrees!!, 1e-8)
+        assertEquals(0.5, stable.peakQuality!!, 1e-8)
+        assertEquals(61L, stable.validSamples)
+        val next = 1_220_000_000L
+        calculator.addGravity(next, gravity)
+        calculator.addAcceleration(next, gravity + Vec3(5.0, 0.0, 0.0))
+        calculator.addGyroscope(next, bias)
+        assertEquals(1L, calculator.summary().rejectedSamples)
+        assertEquals(1L, calculator.summary().gaps)
+    }
+
+    @Test
+    fun leanSummaryDoesNotInventValuesForShortOrInvalidSegments() {
+        val calculator = LeanSummaryCalculator(Quaternion.IDENTITY, Vec3.ZERO, 1.0)
+        val gravity = Vec3(0.0, 0.0, STANDARD_GRAVITY)
+        for (index in 0..20) {
+            val time = index * 20_000_000L
+            calculator.addGravity(time, gravity)
+            calculator.addAcceleration(time, gravity)
+            calculator.addGyroscope(time, Vec3.ZERO)
+        }
+        calculator.addGravity(500_000_000, Vec3.ZERO)
+        calculator.addAcceleration(500_000_000, Vec3.ZERO)
+        calculator.addGyroscope(500_000_000, Vec3.ZERO)
+        assertNull(calculator.summary().maxAbsoluteDegrees)
+        assertNull(calculator.summary().peakQuality)
+        assertEquals(1L, calculator.summary().rejectedSamples)
+    }
+
+    @Test
+    fun leanSummaryDoesNotBridgeGyroscopeGaps() {
+        val calculator = LeanSummaryCalculator(Quaternion.IDENTITY, Vec3.ZERO, 1.0)
+        val gravity = Vec3(0.0, 0.0, STANDARD_GRAVITY)
+        for (index in 0..79) {
+            val time = index * 20_000_000L + if (index >= 40) 300_000_000L else 0L
+            calculator.addGravity(time, gravity)
+            calculator.addAcceleration(time, gravity)
+            calculator.addGyroscope(time, Vec3.ZERO)
+        }
+        assertNull(calculator.summary().maxAbsoluteDegrees)
+        assertEquals(1L, calculator.summary().gaps)
+        assertEquals(80L, calculator.summary().validSamples)
+    }
+
+    @Test
     fun timelineMergeOrdersTiesAndKeepsBoundedPages() {
         fun record(time: Long, source: Int, id: Long) = TimelineRecord(
             TimelineCursor(time, source, id), null, null, null, null, null, null, null, null, null,

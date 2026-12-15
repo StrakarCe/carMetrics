@@ -29,6 +29,8 @@ import com.strakarce.carmetrics.core.TimelineCursor
 import com.strakarce.carmetrics.core.TimelinePage
 import com.strakarce.carmetrics.core.TimelinePages
 import com.strakarce.carmetrics.core.TimelineRecord
+import com.strakarce.carmetrics.core.LeanSummary
+import com.strakarce.carmetrics.core.LeanSummaryCalculator
 import java.util.UUID
 import java.io.Writer
 import java.io.OutputStream
@@ -88,6 +90,12 @@ data class TripMotionSummary(
 )
 
 data class TripTimelinePage(val startedElapsedNs: Long, val page: TimelinePage)
+
+data class TripLeanSummary(
+    val reason: String?,
+    val sensorKeys: CalibrationSensorKeys?,
+    val measurements: LeanSummary?,
+)
 
 class VehicleLimitException : IllegalStateException("At most 100 vehicle profiles are supported.")
 class VehicleInUseException : IllegalStateException("A recording is using this vehicle.")
@@ -841,6 +849,67 @@ class TripDatabase(context: Context) :
             }
         }
         return statistics.summary()
+    }
+
+    fun leanSummary(tripId: String): TripLeanSummary {
+        val db = readableDatabase
+        val configuration = db.query(
+            "trips",
+            arrayOf("state", "vehicle_kind", "mount_qw", "mount_qx", "mount_qy", "mount_qz", "calibration_id"),
+            "id = ?", arrayOf(tripId), null, null, null, "1",
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) throw TripNotFoundException()
+            if (cursor.getString(0) == "recording") throw TripStillRecordingException()
+            val rotation = if ((2..5).any { cursor.isNull(it) }) null else Quaternion(
+                cursor.getDouble(2), cursor.getDouble(3), cursor.getDouble(4), cursor.getDouble(5),
+            )
+            Triple(cursor.nullableText(1), rotation, cursor.nullableText(6))
+        }
+        if (configuration.first != "motorcycle") {
+            return TripLeanSummary("A motorcycle profile must have been selected for this trip.", null, null)
+        }
+        val orientation = configuration.second
+            ?: return TripLeanSummary("No mount orientation was saved for this trip.", null, null)
+        val calibrationId = configuration.third
+            ?: return TripLeanSummary("No stationary calibration was associated with this trip.", null, null)
+        val calibration = db.query(
+            "calibrations",
+            arrayOf("gyro_x", "gyro_y", "gyro_z", "quality", "accelerometer_key", "gravity_key", "gyroscope_key"),
+            "id = ?", arrayOf(calibrationId), null, null, null, "1",
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) throw IOException("The trip calibration is missing.")
+            if ((4..6).any { cursor.isNull(it) }) null else Triple(
+                Vec3(cursor.getDouble(0), cursor.getDouble(1), cursor.getDouble(2)),
+                cursor.getDouble(3),
+                CalibrationSensorKeys(cursor.getString(4), cursor.getString(5), cursor.getString(6)),
+            )
+        } ?: return TripLeanSummary(
+            "This older calibration does not identify its sensors. Recalibrate before a new trip.", null, null,
+        )
+        val keys = calibration.third
+        val calculator = LeanSummaryCalculator(orientation, calibration.first, calibration.second)
+        db.rawQuery(
+            """
+            SELECT sensor_key, elapsed_ns, accuracy, value_0, value_1, value_2
+            FROM raw_measurements WHERE trip_id = ? AND sensor_key IN (?, ?, ?)
+            ORDER BY elapsed_ns ASC, id ASC
+            """.trimIndent(),
+            arrayOf(tripId, keys.accelerometer, keys.gravity, keys.gyroscope),
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val value = if (
+                    cursor.getInt(2) == SensorManager.SENSOR_STATUS_UNRELIABLE ||
+                    cursor.isNull(3) || cursor.isNull(4) || cursor.isNull(5)
+                ) null else Vec3(cursor.getDouble(3), cursor.getDouble(4), cursor.getDouble(5))
+                val timestamp = cursor.getLong(1)
+                when (cursor.getString(0)) {
+                    keys.accelerometer -> calculator.addAcceleration(timestamp, value)
+                    keys.gravity -> calculator.addGravity(timestamp, value)
+                    keys.gyroscope -> calculator.addGyroscope(timestamp, value)
+                }
+            }
+        }
+        return TripLeanSummary(null, keys, calculator.summary())
     }
 
     fun timelinePage(tripId: String, after: TimelineCursor?, limit: Int): TripTimelinePage {
