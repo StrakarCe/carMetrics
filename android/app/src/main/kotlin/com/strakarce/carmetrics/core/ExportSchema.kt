@@ -13,6 +13,7 @@ internal object ExportSchema {
         "calibration_accel_z", "calibration_gravity_x", "calibration_gravity_y", "calibration_gravity_z",
         "calibration_gyro_x", "calibration_gyro_y", "calibration_gyro_z", "calibration_accel_deviation",
         "calibration_gyro_deviation", "calibration_algorithm",
+        "calibration_accelerometer_key", "calibration_gravity_key", "calibration_gyroscope_key",
         "measurement_id", "elapsed_ns", "utc_ms", "sensor_key", "sensor_type", "sensor_name",
         "sensor_vendor", "sensor_version", "resolution", "max_range", "power_ma", "min_delay_us",
         "max_delay_us", "reporting_mode", "wake_up", "classification", "accuracy",
@@ -22,7 +23,8 @@ internal object ExportSchema {
     )
     val textColumns = setOf(
         "trip_id", "trip_state", "error", "vehicle_id", "vehicle_name", "vehicle_kind", "mount_id", "mount_name",
-        "calibration_id", "calibration_algorithm",
+        "calibration_id", "calibration_algorithm", "calibration_accelerometer_key",
+        "calibration_gravity_key", "calibration_gyroscope_key",
         "sensor_key", "sensor_name", "sensor_vendor", "classification", "values_le_hex", "provider",
     )
     val decimalColumns = setOf(

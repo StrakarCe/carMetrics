@@ -22,6 +22,7 @@
 - Added local vehicle profile creation, editing, deletion and trip selection, with a forward SQLite migration and historical name/type snapshots.
 - Added vehicle-specific mount profiles, explicit orientation quaternions, trip selection and historical orientation snapshots with SQLite migration v4.
 - Added a bounded foreground stationary calibration, stability rejection, persistence and orientation revision tracking with SQLite migration v5; values are not yet applied to calculated streams.
+- Added sensor identity traceability for new calibrations with SQLite migration v6; identities for pre-v6 calibrations remain unknown.
 - Added an on-demand motion summary using the saved mount orientation and bounded accelerometer/gravity pairing, with estimated peaks, provisional event counts and rejected-sample reporting.
 - Added a paginated synchronized raw GPS/IMU timeline with a stable timestamp/source/id cursor and per-page scatter charts without interpolation.
 - Added streaming GPX export through Android's document picker, including gap segmentation and skipped-point reporting.

@@ -14,7 +14,7 @@ Mount profiles are reusable configuration (vehicle kind, mount location, phone-t
 4. Estimate gyro bias from the stationary-window mean and report residual variance.
 5. Estimate gravity direction and accelerometer offset only to the extent observable while stationary; do not claim independent estimation of all three-axis bias and gravity from an unexcited phone.
 6. Store the selected mount profile's explicit orientation with the trip; automatic orientation initialization is not implemented.
-7. Persist the calibration, sample window summary, quality values and algorithm version; allow retry if quality is insufficient.
+7. Persist the calibration, sensor identities, sample window summary, quality values and algorithm version; allow retry if quality is insufficient. Calibrations created before schema version 6 have unknown sensor identities and must not be assumed to match a recorded sensor.
 
 Thresholds must be tuned with test fixtures and physical devices; they are not yet established. The UI reports acceptance or rejection and measured stability. Accepted calibrations are linked to subsequent trips only while the mount orientation revision is unchanged. Stored bias values are not yet applied to measurements.
 

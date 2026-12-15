@@ -880,15 +880,15 @@ class MainActivity : FlutterActivity() {
                         return@runOnUiThread
                     }
                     val manager = getSystemService(SENSOR_SERVICE) as SensorManager
-                    val collector = StationaryCalibrationCollector(manager) { samples, error ->
+                    val collector = StationaryCalibrationCollector(manager) { samples, sensorKeys, error ->
                         if (pendingCalibration !== pending) return@StationaryCalibrationCollector
                         pending.collector = null
-                        if (samples == null) {
+                        if (samples == null || sensorKeys == null) {
                             pendingCalibration = null
-                            pending.result.error("calibration_failed", error, null)
+                            pending.result.error("calibration_failed", error ?: "Calibration sensor identities are unavailable.", null)
                         } else {
                             pending.collectionComplete = true
-                            finishCalibration(pending, mount, samples)
+                            finishCalibration(pending, mount, samples, sensorKeys)
                         }
                     }
                     pending.collector = collector
@@ -922,6 +922,7 @@ class MainActivity : FlutterActivity() {
         pending: PendingCalibration,
         mount: MountProfile,
         samples: List<com.strakarce.carmetrics.core.StationarySample>,
+        sensorKeys: CalibrationSensorKeys,
     ) {
         worker.execute {
             val result = CalibrationEngine.calibrate(samples)
@@ -945,7 +946,7 @@ class MainActivity : FlutterActivity() {
             try {
                 val saved = database.saveCalibration(
                     mount, result, samples.size, samples.last().elapsedNs - samples.first().elapsedNs,
-                    System.currentTimeMillis(),
+                    System.currentTimeMillis(), sensorKeys,
                 )
                 runOnUiThread {
                     if (pendingCalibration === pending) {

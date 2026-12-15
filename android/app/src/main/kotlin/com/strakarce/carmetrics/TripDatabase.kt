@@ -136,6 +136,7 @@ class TripDatabase(context: Context) :
         createMountsTable(db)
         db.execSQL("ALTER TABLE mount_profiles ADD COLUMN revision INTEGER NOT NULL DEFAULT 1")
         createCalibrationsTable(db)
+        addCalibrationSensorColumns(db)
         db.execSQL(
             """
             CREATE TABLE trips (
@@ -251,6 +252,9 @@ class TripDatabase(context: Context) :
             createCalibrationsTable(db)
             db.execSQL("ALTER TABLE trips ADD COLUMN calibration_id TEXT REFERENCES calibrations(id) ON DELETE SET NULL")
         }
+        if (oldVersion < 6 && newVersion >= 6) {
+            addCalibrationSensorColumns(db)
+        }
         if (newVersion > DATABASE_VERSION) {
             throw IllegalStateException("No migration exists to database version $newVersion.")
         }
@@ -288,6 +292,12 @@ class TripDatabase(context: Context) :
             )
             """.trimIndent(),
         )
+    }
+
+    private fun addCalibrationSensorColumns(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE calibrations ADD COLUMN accelerometer_key TEXT")
+        db.execSQL("ALTER TABLE calibrations ADD COLUMN gravity_key TEXT")
+        db.execSQL("ALTER TABLE calibrations ADD COLUMN gyroscope_key TEXT")
     }
 
     private fun createMountsTable(db: SQLiteDatabase) {
@@ -535,8 +545,12 @@ class TripDatabase(context: Context) :
         sampleCount: Int,
         durationNs: Long,
         utcMs: Long,
+        sensorKeys: CalibrationSensorKeys,
     ): SavedCalibration {
         require(result.accepted && sampleCount > 1 && durationNs > 0) { "Calibration was not accepted." }
+        require(
+            sensorKeys.accelerometer.isNotBlank() && sensorKeys.gravity.isNotBlank() && sensorKeys.gyroscope.isNotBlank(),
+        ) { "Calibration sensor identities are required." }
         val acceleration = requireNotNull(result.accelerationMean)
         val gravity = requireNotNull(result.gravityMean)
         val gyro = requireNotNull(result.gyroscopeBias)
@@ -563,6 +577,9 @@ class TripDatabase(context: Context) :
                 put("accel_deviation", requireNotNull(result.accelerationDeviation))
                 put("gyro_deviation", requireNotNull(result.gyroscopeDeviation))
                 put("algorithm_version", "stationary-v1")
+                put("accelerometer_key", sensorKeys.accelerometer)
+                put("gravity_key", sensorKeys.gravity)
+                put("gyroscope_key", sensorKeys.gyroscope)
             })
             db.setTransactionSuccessful()
             return saved
@@ -1125,6 +1142,7 @@ class TripDatabase(context: Context) :
                 "created_utc_ms", "sample_count", "duration_ns", "quality",
                 "accel_x", "accel_y", "accel_z", "gravity_x", "gravity_y", "gravity_z",
                 "gyro_x", "gyro_y", "gyro_z", "accel_deviation", "gyro_deviation", "algorithm_version",
+                "accelerometer_key", "gravity_key", "gyroscope_key",
             ),
             "id = ?", arrayOf(id), null, null, null, "1",
         ).use { cursor ->
@@ -1141,6 +1159,9 @@ class TripDatabase(context: Context) :
                 "calibration_gyro_z" to cursor.doubleText(12), "calibration_accel_deviation" to cursor.doubleText(13),
                 "calibration_gyro_deviation" to cursor.doubleText(14),
                 "calibration_algorithm" to cursor.getString(15),
+                "calibration_accelerometer_key" to cursor.nullableText(16),
+                "calibration_gravity_key" to cursor.nullableText(17),
+                "calibration_gyroscope_key" to cursor.nullableText(18),
             )
         }
 
@@ -1221,7 +1242,7 @@ class TripDatabase(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "roadtrack.db"
-        private const val DATABASE_VERSION = 5
+        private const val DATABASE_VERSION = 6
         private const val MAX_VEHICLES = 100
         private const val MAX_MOUNTS = 100
     }

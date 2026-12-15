@@ -182,6 +182,7 @@ class TelemetryMathTest {
                     "calibration_sample_count" to "120",
                     "calibration_gyro_x" to "0.01",
                     "calibration_algorithm" to "stationary-v1",
+                    "calibration_gyroscope_key" to "gyro|vendor",
                 ),
             )
             emit(
@@ -196,7 +197,7 @@ class TelemetryMathTest {
             )
         }
         val expected = """{"format":"roadtrack-json-v1","records":[""" +
-            """{"record_type":"trip","trip_id":"t","started_elapsed_ns":"9007199254740993","error":null,"mount_name":"Dashboard","mount_qw":1.0,"calibration_id":"c1","calibration_sample_count":"120","calibration_gyro_x":0.01,"calibration_algorithm":"stationary-v1"},""" +
+            """{"record_type":"trip","trip_id":"t","started_elapsed_ns":"9007199254740993","error":null,"mount_name":"Dashboard","mount_qw":1.0,"calibration_id":"c1","calibration_sample_count":"120","calibration_gyro_x":0.01,"calibration_algorithm":"stationary-v1","calibration_gyroscope_key":"gyro|vendor"},""" +
             """{"record_type":"raw","sensor_name":"A\n\"B\"","value_0":-1.25,"value_1":"Infinity","value_2":null,"values_le_hex":"0000803f"}]}""" +
             "\n"
         assertEquals(2L, count)

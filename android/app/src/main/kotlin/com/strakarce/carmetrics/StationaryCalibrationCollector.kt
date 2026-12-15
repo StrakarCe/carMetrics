@@ -11,22 +11,34 @@ import com.strakarce.carmetrics.core.StationarySample
 import com.strakarce.carmetrics.core.StationaryWindow
 import com.strakarce.carmetrics.core.Vec3
 
+data class CalibrationSensorKeys(
+    val accelerometer: String,
+    val gravity: String,
+    val gyroscope: String,
+)
+
 class StationaryCalibrationCollector(
     private val manager: SensorManager,
-    private val complete: (List<StationarySample>?, String?) -> Unit,
+    private val complete: (List<StationarySample>?, CalibrationSensorKeys?, String?) -> Unit,
 ) : SensorEventListener {
     private val handler = Handler(Looper.getMainLooper())
     private val window = StationaryWindow()
     private var closed = false
+    private var sensorKeys: CalibrationSensorKeys? = null
     private val finish = Runnable {
         val samples = window.snapshot()
         close()
-        complete(samples, null)
+        complete(samples, sensorKeys, null)
     }
 
     fun start(): String? {
         val sensors = listOf(Sensor.TYPE_ACCELEROMETER, Sensor.TYPE_GRAVITY, Sensor.TYPE_GYROSCOPE)
             .map { manager.getDefaultSensor(it) ?: return "Accelerometer, gravity and gyroscope sensors are required." }
+        sensorKeys = CalibrationSensorKeys(
+            MainActivity.sensorKey(sensors[0]),
+            MainActivity.sensorKey(sensors[1]),
+            MainActivity.sensorKey(sensors[2]),
+        )
         for (sensor in sensors) {
             if (!manager.registerListener(this, sensor, SensorManager.SENSOR_DELAY_GAME, handler)) {
                 close()
@@ -54,7 +66,7 @@ class StationaryCalibrationCollector(
         }
         if (event.values.size < 3) {
             close()
-            complete(null, "A required sensor returned an incomplete vector.")
+            complete(null, null, "A required sensor returned an incomplete vector.")
             return
         }
         try {
@@ -65,7 +77,7 @@ class StationaryCalibrationCollector(
             )
         } catch (error: IllegalArgumentException) {
             close()
-            complete(null, error.message ?: "Invalid calibration sensor data.")
+            complete(null, null, error.message ?: "Invalid calibration sensor data.")
         }
     }
 
