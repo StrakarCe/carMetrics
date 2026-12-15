@@ -714,6 +714,7 @@ class MainActivity : FlutterActivity() {
                             "maxAccelerationG" to motion?.maxAccelerationG,
                             "maxBrakingG" to motion?.maxBrakingG,
                             "maxLateralG" to motion?.maxLateralG,
+                            "maxVerticalG" to motion?.maxVerticalG,
                             "maxTotalG" to motion?.maxTotalG,
                             "accelerationEvents" to motion?.accelerationEvents,
                             "brakingEvents" to motion?.brakingEvents,

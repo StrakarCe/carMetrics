@@ -90,6 +90,10 @@ class _TripMotionScreenState extends State<TripMotionScreen> {
               value: g(summary.maxLateralG),
             ),
             _Metric(
+              title: 'Maximum vertical linear acceleration',
+              value: g(summary.maxVerticalG),
+            ),
+            _Metric(
               title: 'Maximum total linear acceleration',
               value: g(summary.maxTotalG),
             ),

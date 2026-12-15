@@ -419,6 +419,7 @@ class MotionTripSummary {
     required this.maxAccelerationG,
     required this.maxBrakingG,
     required this.maxLateralG,
+    required this.maxVerticalG,
     required this.maxTotalG,
     required this.accelerationEvents,
     required this.brakingEvents,
@@ -433,6 +434,7 @@ class MotionTripSummary {
   final double? maxAccelerationG;
   final double? maxBrakingG;
   final double? maxLateralG;
+  final double? maxVerticalG;
   final double? maxTotalG;
   final int? accelerationEvents;
   final int? brakingEvents;
@@ -448,6 +450,7 @@ class MotionTripSummary {
         maxAccelerationG: (map['maxAccelerationG'] as num?)?.toDouble(),
         maxBrakingG: (map['maxBrakingG'] as num?)?.toDouble(),
         maxLateralG: (map['maxLateralG'] as num?)?.toDouble(),
+        maxVerticalG: (map['maxVerticalG'] as num?)?.toDouble(),
         maxTotalG: (map['maxTotalG'] as num?)?.toDouble(),
         accelerationEvents: map['accelerationEvents'] as int?,
         brakingEvents: map['brakingEvents'] as int?,

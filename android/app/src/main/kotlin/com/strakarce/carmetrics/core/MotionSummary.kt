@@ -8,6 +8,7 @@ data class MotionSummary(
     val maxAccelerationG: Double?,
     val maxBrakingG: Double?,
     val maxLateralG: Double?,
+    val maxVerticalG: Double?,
     val maxTotalG: Double?,
     val accelerationEvents: Long,
     val brakingEvents: Long,
@@ -25,6 +26,7 @@ class MotionSummaryCalculator(
     private var accelerationPeak: Double? = null
     private var brakingPeak: Double? = null
     private var lateralPeak: Double? = null
+    private var verticalPeak: Double? = null
     private var totalPeak: Double? = null
     private var accelerationEvents = 0L
     private var brakingEvents = 0L
@@ -59,6 +61,7 @@ class MotionSummaryCalculator(
         accelerationPeak = maxOf(accelerationPeak ?: 0.0, longitudinal)
         brakingPeak = maxOf(brakingPeak ?: 0.0, -longitudinal)
         lateralPeak = maxOf(lateralPeak ?: 0.0, abs(processed.gForce.y))
+        verticalPeak = maxOf(verticalPeak ?: 0.0, abs(processed.gForce.z))
         totalPeak = maxOf(totalPeak ?: 0.0, processed.totalG)
         valid++
         record(detector.add(elapsedNs, processed.linearVehicleMps2.x))
@@ -67,7 +70,7 @@ class MotionSummaryCalculator(
     fun finish(): MotionSummary {
         record(detector.flush())
         return MotionSummary(
-            valid, rejected, accelerationPeak, brakingPeak, lateralPeak, totalPeak,
+            valid, rejected, accelerationPeak, brakingPeak, lateralPeak, verticalPeak, totalPeak,
             accelerationEvents, brakingEvents,
         )
     }

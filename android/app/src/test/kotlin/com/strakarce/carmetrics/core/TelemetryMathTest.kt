@@ -110,8 +110,18 @@ class TelemetryMathTest {
         assertEquals(1L, summary.validSamples)
         assertEquals(2L, summary.rejectedSamples)
         assertEquals(1.0, summary.maxLateralG!!, 1e-9)
+        assertEquals(0.0, summary.maxVerticalG!!, 1e-9)
         assertEquals(1.0, summary.maxTotalG!!, 1e-9)
         assertEquals(0.0, summary.maxAccelerationG!!, 1e-9)
+    }
+
+    @Test
+    fun motionSummaryReportsAbsoluteGravityCorrectedVerticalPeak() {
+        val calculator = MotionSummaryCalculator(Quaternion.IDENTITY)
+        calculator.addGravity(0, Vec3(0.0, 0.0, STANDARD_GRAVITY))
+        calculator.addAcceleration(1, Vec3(0.0, 0.0, 0.5 * STANDARD_GRAVITY))
+        assertEquals(0.5, calculator.finish().maxVerticalG!!, 1e-9)
+        assertNull(MotionSummaryCalculator(Quaternion.IDENTITY).finish().maxVerticalG)
     }
 
     @Test

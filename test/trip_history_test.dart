@@ -485,6 +485,7 @@ void main() {
         'maxAccelerationG': 0.3,
         'maxBrakingG': 0.2,
         'maxLateralG': 0.4,
+        'maxVerticalG': 0.75,
         'maxTotalG': 0.5,
         'accelerationEvents': 1,
         'brakingEvents': 0,
@@ -495,6 +496,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('0.30 g'), findsOneWidget);
+    expect(find.text('0.75 g'), findsOneWidget);
     expect(find.text('Valid samples'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.textContaining('not physically validated'),

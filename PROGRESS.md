@@ -31,6 +31,7 @@
 - Added a pre-recording warning when vehicle, mount or current calibration is missing, while preserving explicitly acknowledged raw-only recording.
 - Added sensor identity traceability for new calibrations with SQLite migration v6; identities for pre-v6 calibrations remain unknown.
 - Added an on-demand motion summary using the saved mount orientation and bounded accelerometer/gravity pairing, with estimated peaks, provisional event counts and rejected-sample reporting.
+- Added the gravity-corrected absolute vertical G peak to the motion summary.
 - Added a paginated synchronized raw GPS/IMU timeline with a stable timestamp/source/id cursor and per-page scatter charts without interpolation.
 - Added an experimental motorcycle roll summary using identified calibration sensors and gyro bias, with gap rejection and a capped heuristic stability indicator; it is not physically validated.
 - Added streaming GPX export through Android's document picker, including gap segmentation and skipped-point reporting.
