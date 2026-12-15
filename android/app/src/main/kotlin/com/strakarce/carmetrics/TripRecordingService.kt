@@ -53,6 +53,7 @@ class TripRecordingService : Service(), SensorEventListener, LocationListener {
     private val ratePublisher = object : Runnable {
         override fun run() {
             val now = SystemClock.elapsedRealtime()
+            TripState.batteryPercent = batteryPercent(applicationContext)
             val lastFix = lastGpsFixElapsedMs
             val lastGpsActivity = if (lastFix == 0L) recordingStartedElapsedMs else lastFix
             if (

@@ -63,6 +63,7 @@ class RecordingSnapshot {
     required this.ratesHz,
     required this.sensorStates,
     this.liveSpeedMps,
+    this.batteryPercent,
     this.error,
   });
 
@@ -76,6 +77,7 @@ class RecordingSnapshot {
   final Map<String, String> sensorStates;
   final String? error;
   final double? liveSpeedMps;
+  final int? batteryPercent;
 
   factory RecordingSnapshot.fromMap(Map<Object?, Object?> map) {
     final rawRates = map['ratesHz'];
@@ -108,6 +110,7 @@ class RecordingSnapshot {
       sensorStates: sensorStates,
       error: map['error'] as String?,
       liveSpeedMps: (map['liveSpeedMps'] as num?)?.toDouble(),
+      batteryPercent: map['batteryPercent'] as int?,
     );
   }
 }

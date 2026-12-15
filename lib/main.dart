@@ -442,6 +442,11 @@ class _RecordingCard extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text('GPS: ${current?.gpsState ?? 'unknown'}'),
+            Text(
+              current?.batteryPercent == null
+                  ? 'Battery: Not available'
+                  : 'Battery: ${current!.batteryPercent}%',
+            ),
             if (isRecording)
               Text(
                 current?.liveSpeedMps == null

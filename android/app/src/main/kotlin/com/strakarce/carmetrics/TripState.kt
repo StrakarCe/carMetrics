@@ -23,6 +23,9 @@ object TripState {
     var gpsState: String = "unavailable"
 
     @Volatile
+    var batteryPercent: Int? = null
+
+    @Volatile
     var liveGpsFix: GpsSample? = null
 
     fun liveSpeedMps(): Double? {
@@ -67,6 +70,7 @@ object TripState {
             "tripId" to tripId,
             "state" to state,
             "gpsState" to gpsState,
+            "batteryPercent" to batteryPercent,
             "liveSpeedMps" to liveSpeedMps(),
             "acceptedSamples" to acceptedSamples,
             "savedSamples" to savedSamples,

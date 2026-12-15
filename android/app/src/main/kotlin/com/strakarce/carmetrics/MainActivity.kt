@@ -356,6 +356,7 @@ class MainActivity : FlutterActivity() {
                     runOnUiThread {
                         synchronized(TripState) {
                             val isLive = TripRecordingService.isRunning || TripState.isActive
+                            TripState.batteryPercent = batteryPercent(applicationContext)
                             if (activeTrip != null && !isLive) {
                                 TripState.tripId = activeTrip.id
                                 TripState.state = activeTrip.state
@@ -369,6 +370,7 @@ class MainActivity : FlutterActivity() {
                                     "tripId" to if (isLive) TripState.tripId else activeTrip?.id,
                                     "state" to if (isLive) TripState.state else activeTrip?.state ?: "idle",
                                     "gpsState" to TripState.gpsState,
+                                    "batteryPercent" to TripState.batteryPercent,
                                     "liveSpeedMps" to if (isLive) TripState.liveSpeedMps() else null,
                                     "acceptedSamples" to TripState.acceptedSamples,
                                     "savedSamples" to TripState.savedSamples,

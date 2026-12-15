@@ -40,6 +40,7 @@ void main() {
             'ratesHz': <String, double>{},
             'sensorStates': <String, String>{},
             'liveSpeedMps': speedAvailable ? 12.0 : null,
+            'batteryPercent': speedAvailable ? 62 : null,
             'error': null,
           };
         default:
@@ -49,10 +50,12 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: RecordingPage()));
     await tester.pumpAndSettle();
     expect(find.text('GPS speed: 43.2 km/h'), findsOneWidget);
+    expect(find.text('Battery: 62%'), findsOneWidget);
     speedAvailable = false;
     await tester.tap(find.byTooltip('Refresh diagnostics'));
     await tester.pumpAndSettle();
     expect(find.text('GPS speed: Not available'), findsOneWidget);
+    expect(find.text('Battery: Not available'), findsOneWidget);
     expect(find.text('GPS speed: 0.0 km/h'), findsNothing);
   });
 
