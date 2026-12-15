@@ -20,6 +20,7 @@
 - Added a paginated local trip history showing stored state, duration when available, sample counters and errors.
 - Added live provider GPS speed to the recording dashboard with monotonic freshness and accuracy checks.
 - Added device-reported battery percentage to the dashboard, with an explicit unavailable state.
+- Added free-space diagnostics and a provisional low-storage warning in the dashboard and recording notification.
 - Added history search over saved vehicle-name snapshots and trip identifiers before pagination.
 - Added confirmed deletion of non-recording trips and their stored raw GPS/IMU data, with native active-trip protection.
 - Built a debug APK locally with history, GNSS summary, vehicle profiles, GPX and CSV export; Flutter analysis, widget tests and JVM tests passed without an emulator.

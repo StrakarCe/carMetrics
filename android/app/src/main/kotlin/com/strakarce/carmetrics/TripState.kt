@@ -26,6 +26,9 @@ object TripState {
     var batteryPercent: Int? = null
 
     @Volatile
+    var storage: StorageStatus = StorageStatus(null, "Storage status has not been checked.")
+
+    @Volatile
     var liveGpsFix: GpsSample? = null
 
     fun liveSpeedMps(): Double? {
@@ -66,11 +69,15 @@ object TripState {
     }
 
     fun publish() {
+        val currentStorage = storage
         val event = mapOf(
             "tripId" to tripId,
             "state" to state,
             "gpsState" to gpsState,
             "batteryPercent" to batteryPercent,
+            "storageAvailableBytes" to currentStorage.availableBytes,
+            "storageLow" to currentStorage.isLow,
+            "storageError" to currentStorage.error,
             "liveSpeedMps" to liveSpeedMps(),
             "acceptedSamples" to acceptedSamples,
             "savedSamples" to savedSamples,

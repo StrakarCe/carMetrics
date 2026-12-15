@@ -41,6 +41,11 @@ void main() {
             'sensorStates': <String, String>{},
             'liveSpeedMps': speedAvailable ? 12.0 : null,
             'batteryPercent': speedAvailable ? 62 : null,
+            'storageAvailableBytes': speedAvailable ? 104857600 : null,
+            'storageLow': speedAvailable,
+            'storageError': speedAvailable
+                ? null
+                : 'Storage status unavailable: filesystem error',
             'error': null,
           };
         default:
@@ -51,11 +56,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('GPS speed: 43.2 km/h'), findsOneWidget);
     expect(find.text('Battery: 62%'), findsOneWidget);
+    expect(find.text('Storage available: 100 MiB'), findsOneWidget);
+    expect(find.textContaining('Low storage:'), findsOneWidget);
     speedAvailable = false;
     await tester.tap(find.byTooltip('Refresh diagnostics'));
     await tester.pumpAndSettle();
     expect(find.text('GPS speed: Not available'), findsOneWidget);
     expect(find.text('Battery: Not available'), findsOneWidget);
+    expect(
+      find.text('Storage status unavailable: filesystem error'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Low storage:'), findsNothing);
     expect(find.text('GPS speed: 0.0 km/h'), findsNothing);
   });
 

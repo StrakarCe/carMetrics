@@ -357,6 +357,8 @@ class MainActivity : FlutterActivity() {
                         synchronized(TripState) {
                             val isLive = TripRecordingService.isRunning || TripState.isActive
                             TripState.batteryPercent = batteryPercent(applicationContext)
+                            TripState.storage = storageStatus(applicationContext)
+                            val storage = TripState.storage
                             if (activeTrip != null && !isLive) {
                                 TripState.tripId = activeTrip.id
                                 TripState.state = activeTrip.state
@@ -371,6 +373,9 @@ class MainActivity : FlutterActivity() {
                                     "state" to if (isLive) TripState.state else activeTrip?.state ?: "idle",
                                     "gpsState" to TripState.gpsState,
                                     "batteryPercent" to TripState.batteryPercent,
+                                    "storageAvailableBytes" to storage.availableBytes,
+                                    "storageLow" to storage.isLow,
+                                    "storageError" to storage.error,
                                     "liveSpeedMps" to if (isLive) TripState.liveSpeedMps() else null,
                                     "acceptedSamples" to TripState.acceptedSamples,
                                     "savedSamples" to TripState.savedSamples,

@@ -447,6 +447,17 @@ class _RecordingCard extends StatelessWidget {
                   ? 'Battery: Not available'
                   : 'Battery: ${current!.batteryPercent}%',
             ),
+            Text(
+              current?.storageError ??
+                  (current?.storageAvailableBytes == null
+                      ? 'Storage: Not available'
+                      : 'Storage available: ${(current!.storageAvailableBytes! / (1024 * 1024)).toStringAsFixed(0)} MiB'),
+            ),
+            if (current?.storageLow == true)
+              Text(
+                'Low storage: less than 256 MiB available. Recording may fail.',
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             if (isRecording)
               Text(
                 current?.liveSpeedMps == null

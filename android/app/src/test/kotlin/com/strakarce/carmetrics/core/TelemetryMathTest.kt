@@ -1,5 +1,6 @@
 package com.strakarce.carmetrics.core
 
+import com.strakarce.carmetrics.StorageStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -23,6 +24,13 @@ import org.xml.sax.InputSource
 import kotlin.math.PI
 
 class TelemetryMathTest {
+    @Test
+    fun storageWarningStartsBelowTheFreeSpaceThreshold() {
+        assertTrue(StorageStatus(StorageStatus.WARNING_BYTES - 1, null).isLow)
+        assertFalse(StorageStatus(StorageStatus.WARNING_BYTES, null).isLow)
+        assertFalse(StorageStatus(null, "unavailable").isLow)
+    }
+
     @Test
     fun liveGpsSpeedRequiresARecentUsableFix() {
         assertEquals(12.0, liveGpsSpeedMps(12.0, 5.0, 1_000_000_000L, 6_000_000_000L)!!, 0.0)

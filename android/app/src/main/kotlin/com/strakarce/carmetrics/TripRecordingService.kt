@@ -54,6 +54,7 @@ class TripRecordingService : Service(), SensorEventListener, LocationListener {
         override fun run() {
             val now = SystemClock.elapsedRealtime()
             TripState.batteryPercent = batteryPercent(applicationContext)
+            TripState.storage = storageStatus(applicationContext)
             val lastFix = lastGpsFixElapsedMs
             val lastGpsActivity = if (lastFix == 0L) recordingStartedElapsedMs else lastFix
             if (
@@ -67,6 +68,7 @@ class TripRecordingService : Service(), SensorEventListener, LocationListener {
                 window.takeRate()?.let { key to it }
             }.toMap()
             TripState.updateRates(rates)
+            updateNotificationIfDue()
             if (ingestion.isOpen) mainHandler.postDelayed(this, RATE_PUBLISH_MS)
         }
     }
@@ -481,13 +483,18 @@ class TripRecordingService : Service(), SensorEventListener, LocationListener {
         manager.notify(NOTIFICATION_ID, buildNotification(text))
     }
 
+    @Synchronized
     private fun updateNotificationIfDue() {
         val now = SystemClock.elapsedRealtime()
         if (now - lastNotificationMs < NOTIFICATION_INTERVAL_MS) return
         lastNotificationMs = now
-        publishNotification(
-            "Recording · ${TripState.savedSamples} saved · ${TripState.droppedSamples} dropped",
-        )
+        val storage = TripState.storage
+        val status = when {
+            storage.error != null -> "Storage status unavailable"
+            storage.isLow -> "Low storage"
+            else -> "Recording"
+        }
+        publishNotification("$status · ${TripState.savedSamples} saved · ${TripState.droppedSamples} dropped")
     }
 
     private sealed interface QueuedRecord {
