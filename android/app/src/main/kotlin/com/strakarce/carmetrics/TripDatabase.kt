@@ -5,6 +5,9 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.hardware.Sensor
+import com.strakarce.carmetrics.core.GnssFix
+import com.strakarce.carmetrics.core.GnssStatistics
+import com.strakarce.carmetrics.core.GnssSummary
 import com.strakarce.carmetrics.core.RawValuesCodec
 import java.util.UUID
 
@@ -376,6 +379,45 @@ class TripDatabase(context: Context) :
             }
             return rows
         }
+    }
+
+    fun gnssSummary(tripId: String): GnssSummary? {
+        val db = readableDatabase
+        val tripExists = db.query(
+            "trips",
+            arrayOf("id"),
+            "id = ?",
+            arrayOf(tripId),
+            null,
+            null,
+            null,
+            "1",
+        ).use { it.moveToFirst() }
+        if (!tripExists) return null
+
+        val statistics = GnssStatistics()
+        db.query(
+            "gps_measurements",
+            arrayOf("elapsed_ns", "latitude", "longitude", "horizontal_accuracy_m", "speed_mps"),
+            "trip_id = ?",
+            arrayOf(tripId),
+            null,
+            null,
+            "elapsed_ns ASC, id ASC",
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                statistics.add(
+                    GnssFix(
+                        elapsedNs = cursor.getLong(0),
+                        latitude = cursor.getDouble(1),
+                        longitude = cursor.getDouble(2),
+                        horizontalAccuracyM = if (cursor.isNull(3)) null else cursor.getDouble(3),
+                        speedMps = if (cursor.isNull(4)) null else cursor.getDouble(4),
+                    ),
+                )
+            }
+        }
+        return statistics.summary()
     }
 
     fun activeTrip(): TripRow? {

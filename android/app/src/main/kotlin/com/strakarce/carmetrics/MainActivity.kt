@@ -36,6 +36,7 @@ class MainActivity : FlutterActivity() {
                     call.argument<Any>("beforeId"),
                     result,
                 )
+                "getGnssSummary" -> getGnssSummary(call.argument<String>("tripId"), result)
                 "startTrip" -> startTrip(result)
                 "stopTrip" -> stopTrip(call.argument<String>("tripId"), result)
                 else -> result.notImplemented()
@@ -292,6 +293,39 @@ class MainActivity : FlutterActivity() {
                 }
                 runOnUiThread {
                     result.success(mapOf("trips" to entries, "hasMore" to (rows.size > HISTORY_PAGE_SIZE)))
+                }
+            } catch (error: SQLiteException) {
+                runOnUiThread { result.error("database_error", error.message, null) }
+            } finally {
+                database.close()
+            }
+        }
+    }
+
+    private fun getGnssSummary(tripId: String?, result: MethodChannel.Result) {
+        if (tripId.isNullOrBlank()) {
+            result.error("invalid_trip", "A trip identifier is required.", null)
+            return
+        }
+        worker.execute {
+            val database = TripDatabase(applicationContext)
+            try {
+                val summary = database.gnssSummary(tripId)
+                runOnUiThread {
+                    if (summary == null) {
+                        result.error("trip_not_found", "The requested trip does not exist.", null)
+                    } else {
+                        result.success(
+                            mapOf(
+                                "distanceM" to summary.distanceM,
+                                "coveredDurationMs" to summary.coveredDurationMs,
+                                "maxProviderSpeedMps" to summary.maxProviderSpeedMps,
+                                "validFixes" to summary.validFixes,
+                                "rejectedFixes" to summary.rejectedFixes,
+                                "gaps" to summary.gaps,
+                            ),
+                        )
+                    }
                 }
             } catch (error: SQLiteException) {
                 runOnUiThread { result.error("database_error", error.message, null) }

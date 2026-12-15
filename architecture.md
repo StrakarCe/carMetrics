@@ -36,6 +36,7 @@ Initial methods:
 | `getCapabilities` | none | sensors and static characteristics; no claim that a requested rate was achieved |
 | `getTripState` | none | idle, recording, interrupted, or error plus persisted trip id |
 | `getTripHistory` | optional previous start timestamp and trip id | up to 30 stored trips, ordered newest first, and a `hasMore` flag |
+| `getGnssSummary` | trip id | estimated distance, provider maximum speed and GNSS quality counters computed from stored fixes |
 | `startTrip` | vehicle/profile ids and requested rates | started trip id or explicit permission/storage/service error |
 | `stopTrip` | trip id | final counters and completion state |
 | `getTripSummary` | trip id | stored summary |

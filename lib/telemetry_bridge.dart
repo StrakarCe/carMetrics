@@ -161,6 +161,35 @@ class TripHistoryPage {
   }
 }
 
+class GnssTripSummary {
+  const GnssTripSummary({
+    required this.distanceM,
+    required this.coveredDurationMs,
+    required this.maxProviderSpeedMps,
+    required this.validFixes,
+    required this.rejectedFixes,
+    required this.gaps,
+  });
+
+  final double? distanceM;
+  final int coveredDurationMs;
+  final double? maxProviderSpeedMps;
+  final int validFixes;
+  final int rejectedFixes;
+  final int gaps;
+
+  factory GnssTripSummary.fromMap(Map<Object?, Object?> map) {
+    return GnssTripSummary(
+      distanceM: (map['distanceM'] as num?)?.toDouble(),
+      coveredDurationMs: map['coveredDurationMs']! as int,
+      maxProviderSpeedMps: (map['maxProviderSpeedMps'] as num?)?.toDouble(),
+      validFixes: map['validFixes']! as int,
+      rejectedFixes: map['rejectedFixes']! as int,
+      gaps: map['gaps']! as int,
+    );
+  }
+}
+
 class TelemetryBridge {
   static const _methods = MethodChannel('roadtrack/control/v1');
   static const _events = EventChannel('roadtrack/events/v1');
@@ -206,6 +235,17 @@ class TelemetryBridge {
       throw StateError('The native trip history is unavailable.');
     }
     return TripHistoryPage.fromMap(result);
+  }
+
+  Future<GnssTripSummary> getGnssSummary(String tripId) async {
+    final result = await _methods.invokeMapMethod<Object?, Object?>(
+      'getGnssSummary',
+      <String, Object>{'tripId': tripId},
+    );
+    if (result == null) {
+      throw StateError('The native GNSS summary is unavailable.');
+    }
+    return GnssTripSummary.fromMap(result);
   }
 
   Future<String> startTrip() async {

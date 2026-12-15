@@ -14,6 +14,70 @@ import kotlin.math.PI
 
 class TelemetryMathTest {
     @Test
+    fun gnssDistanceAccumulatesMovementBeyondPositionUncertainty() {
+        val statistics = GnssStatistics()
+        statistics.add(GnssFix(0, 0.0, 0.0, 2.0, null))
+        statistics.add(GnssFix(1_000_000_000, 0.0, 0.00001, 2.0, 3.0))
+        statistics.add(GnssFix(5_000_000_000, 0.0, 0.0001, 2.0, 4.0))
+
+        val summary = statistics.summary()
+        assertEquals(11.12, summary.distanceM!!, 0.1)
+        assertEquals(5_000L, summary.coveredDurationMs)
+        assertEquals(4.0, summary.maxProviderSpeedMps!!, 0.0)
+        assertEquals(3L, summary.validFixes)
+        assertEquals(0L, summary.gaps)
+    }
+
+    @Test
+    fun gnssSummaryDoesNotBridgeInvalidOrMissingFixes() {
+        val statistics = GnssStatistics()
+        statistics.add(GnssFix(0, 0.0, 0.0, 3.0, null))
+        statistics.add(GnssFix(1_000_000_000, 0.0, 0.001, null, null))
+        statistics.add(GnssFix(2_000_000_000, 0.0, 0.002, 3.0, null))
+        statistics.add(GnssFix(30_000_000_000, 0.0, 0.003, 3.0, null))
+
+        val summary = statistics.summary()
+        assertNull(summary.distanceM)
+        assertNull(summary.maxProviderSpeedMps)
+        assertEquals(1L, summary.rejectedFixes)
+        assertEquals(2L, summary.gaps)
+        assertEquals(0L, summary.coveredDurationMs)
+    }
+
+    @Test
+    fun gnssRejectsTimeReversalAndImplausiblePositionJumps() {
+        val statistics = GnssStatistics()
+        statistics.add(GnssFix(10_000_000_000, 0.0, 0.0, 1.0, null))
+        statistics.add(GnssFix(9_000_000_000, 0.0, 0.0, 1.0, null))
+        statistics.add(GnssFix(10_000_000_000, 0.0, 1.0, 1.0, null))
+
+        assertNull(statistics.summary().distanceM)
+        assertEquals(2L, statistics.summary().gaps)
+    }
+
+    @Test
+    fun gnssHandlesDateLineAndDoesNotReportInvalidProviderSpeed() {
+        val statistics = GnssStatistics()
+        statistics.add(GnssFix(0, 0.0, 179.9999, 1.0, Double.POSITIVE_INFINITY))
+        statistics.add(GnssFix(5_000_000_000, 0.0, -179.9999, 1.0, 101.0))
+
+        assertEquals(22.24, statistics.summary().distanceM!!, 0.2)
+        assertNull(statistics.summary().maxProviderSpeedMps)
+        assertEquals(0L, statistics.summary().gaps)
+    }
+
+    @Test
+    fun gnssStationaryIntervalIsZeroOnlyWhenFixesAreUsable() {
+        val statistics = GnssStatistics()
+        statistics.add(GnssFix(0, 0.0, 0.0, 0.0, null))
+        assertNull(statistics.summary().distanceM)
+        statistics.add(GnssFix(1_000_000_000, 0.0, 0.0, 2.0, null))
+        statistics.add(GnssFix(2_000_000_000, 0.0, 0.0, 2.0, null))
+        assertEquals(0.0, statistics.summary().distanceM!!, 0.0)
+        assertEquals(1L, statistics.summary().rejectedFixes)
+    }
+
+    @Test
     fun closingIngestionWaitsForAnInFlightSample() {
         val gate = IngestionGate()
         val entered = CountDownLatch(1)

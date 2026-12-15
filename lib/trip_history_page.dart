@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'telemetry_bridge.dart';
+import 'trip_gnss_page.dart';
 
 class TripHistoryScreen extends StatefulWidget {
   const TripHistoryScreen({super.key});
@@ -116,6 +117,15 @@ class _TripCard extends StatelessWidget {
         : _formatDuration(Duration(milliseconds: trip.durationMs!));
     return Card(
       child: ListTile(
+        onTap: () {
+          unawaited(
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => TripGnssScreen(trip: trip),
+              ),
+            ),
+          );
+        },
         title: Text('$started · ${trip.state}'),
         subtitle: Text(
           'Duration: $duration\n'

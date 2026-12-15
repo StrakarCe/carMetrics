@@ -64,4 +64,47 @@ void main() {
     );
     expect(find.text('No recorded trips'), findsNothing);
   });
+
+  testWidgets('shows unavailable GNSS values without inventing zero', (
+    tester,
+  ) async {
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'getTripHistory') {
+        return <String, Object>{
+          'trips': [
+            <String, Object?>{
+              'id': 'trip-1',
+              'state': 'completed',
+              'startedUtcMs': 1000000000000,
+              'durationMs': 5000,
+              'acceptedSamples': 2,
+              'savedSamples': 2,
+              'droppedSamples': 0,
+              'error': null,
+            },
+          ],
+          'hasMore': false,
+        };
+      }
+      expect(call.method, 'getGnssSummary');
+      expect(call.arguments, {'tripId': 'trip-1'});
+      return <String, Object?>{
+        'distanceM': null,
+        'coveredDurationMs': 0,
+        'maxProviderSpeedMps': null,
+        'validFixes': 1,
+        'rejectedFixes': 1,
+        'gaps': 1,
+      };
+    });
+
+    await tester.pumpWidget(const MaterialApp(home: TripHistoryScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Samples received:'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('GNSS summary'), findsOneWidget);
+    expect(find.text('Not available'), findsNWidgets(2));
+    expect(find.text('0.00 km'), findsNothing);
+  });
 }
