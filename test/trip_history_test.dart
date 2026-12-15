@@ -106,6 +106,7 @@ void main() {
         'distanceM': null,
         'coveredDurationMs': 0,
         'maxProviderSpeedMps': null,
+        'speedCoveredDurationMs': 0,
         'validFixes': 1,
         'rejectedFixes': 1,
         'gaps': 1,
@@ -118,7 +119,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('GNSS summary'), findsOneWidget);
-    expect(find.text('Not available'), findsNWidgets(2));
+    expect(find.text('Not available'), findsNWidgets(4));
     expect(find.text('0.00 km'), findsNothing);
     await tester.tap(find.byTooltip('Motion analysis'));
     await tester.pumpAndSettle();
@@ -126,6 +127,45 @@ void main() {
       find.text('No mount orientation was saved for this trip.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('shows estimated GNSS mean speed and classified stopped time', (
+    tester,
+  ) async {
+    messenger.setMockMethodCallHandler(
+      channel,
+      (_) async => <String, Object?>{
+        'distanceM': 100.0,
+        'coveredDurationMs': 10000,
+        'maxProviderSpeedMps': 12.0,
+        'meanCoveredSpeedMps': 10.0,
+        'stoppedDurationMs': 2000,
+        'speedCoveredDurationMs': 5000,
+        'validFixes': 5,
+        'rejectedFixes': 0,
+        'gaps': 0,
+      },
+    );
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: TripGnssScreen(
+          trip: TripHistoryEntry(
+            id: 'trip-1',
+            state: 'completed',
+            startedUtcMs: 1000,
+            durationMs: null,
+            acceptedSamples: 0,
+            savedSamples: 0,
+            droppedSamples: 0,
+            error: null,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('36.0 km/h'), findsOneWidget);
+    expect(find.text('2 s'), findsOneWidget);
+    expect(find.text('5 s'), findsOneWidget);
   });
 
   testWidgets('exports GPX, CSV, JSON and ZIP from the menu', (tester) async {
@@ -159,6 +199,7 @@ void main() {
         'distanceM': null,
         'coveredDurationMs': 0,
         'maxProviderSpeedMps': null,
+        'speedCoveredDurationMs': 0,
         'validFixes': 1,
         'rejectedFixes': 0,
         'gaps': 0,

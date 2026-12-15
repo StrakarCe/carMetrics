@@ -19,6 +19,7 @@
 - Added a paginated local trip history showing stored state, duration when available, sample counters and errors.
 - Built a debug APK locally with history, GNSS summary, vehicle profiles, GPX and CSV export; Flutter analysis, widget tests and JVM tests passed without an emulator.
 - Added an on-demand GNSS summary with estimated distance, provider speed and explicit quality/gap counters; provisional limits are documented in `algorithms.md`.
+- Added estimated mean speed over valid GPS coverage and conservative stopped-time classification with explicit speed coverage.
 - Added local vehicle profile creation, editing, deletion and trip selection, with a forward SQLite migration and historical name/type snapshots.
 - Added vehicle-specific mount profiles, explicit orientation quaternions, trip selection and historical orientation snapshots with SQLite migration v4.
 - Added a bounded foreground stationary calibration, stability rejection, persistence and orientation revision tracking with SQLite migration v5.

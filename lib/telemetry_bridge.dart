@@ -267,6 +267,9 @@ class GnssTripSummary {
     required this.distanceM,
     required this.coveredDurationMs,
     required this.maxProviderSpeedMps,
+    required this.meanCoveredSpeedMps,
+    required this.stoppedDurationMs,
+    required this.speedCoveredDurationMs,
     required this.validFixes,
     required this.rejectedFixes,
     required this.gaps,
@@ -275,6 +278,9 @@ class GnssTripSummary {
   final double? distanceM;
   final int coveredDurationMs;
   final double? maxProviderSpeedMps;
+  final double? meanCoveredSpeedMps;
+  final int? stoppedDurationMs;
+  final int speedCoveredDurationMs;
   final int validFixes;
   final int rejectedFixes;
   final int gaps;
@@ -284,6 +290,9 @@ class GnssTripSummary {
       distanceM: (map['distanceM'] as num?)?.toDouble(),
       coveredDurationMs: map['coveredDurationMs']! as int,
       maxProviderSpeedMps: (map['maxProviderSpeedMps'] as num?)?.toDouble(),
+      meanCoveredSpeedMps: (map['meanCoveredSpeedMps'] as num?)?.toDouble(),
+      stoppedDurationMs: map['stoppedDurationMs'] as int?,
+      speedCoveredDurationMs: map['speedCoveredDurationMs']! as int,
       validFixes: map['validFixes']! as int,
       rejectedFixes: map['rejectedFixes']! as int,
       gaps: map['gaps']! as int,

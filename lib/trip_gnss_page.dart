@@ -152,6 +152,23 @@ class _TripGnssScreenState extends State<TripGnssScreen> {
                     : '${(speed * 3.6).toStringAsFixed(1)} km/h',
               ),
               _Metric(
+                title: 'Mean speed over valid GPS intervals',
+                value: summary.meanCoveredSpeedMps == null
+                    ? 'Not available'
+                    : '${(summary.meanCoveredSpeedMps! * 3.6).toStringAsFixed(1)} km/h',
+              ),
+              _Metric(
+                title: 'Estimated stopped time',
+                value: summary.stoppedDurationMs == null
+                    ? 'Not available'
+                    : '${(summary.stoppedDurationMs! / 1000).toStringAsFixed(0)} s',
+              ),
+              _Metric(
+                title: 'Time with classifiable speed',
+                value:
+                    '${(summary.speedCoveredDurationMs / 1000).toStringAsFixed(0)} s',
+              ),
+              _Metric(
                 title: 'Time covered by valid GPS intervals',
                 value:
                     '${(summary.coveredDurationMs / 1000).toStringAsFixed(0)} s',
@@ -166,6 +183,9 @@ class _TripGnssScreenState extends State<TripGnssScreen> {
               const Text(
                 'Distance is an estimate based on available GPS fixes. '
                 'Uncertainty, rejected fixes and gaps can affect it. '
+                'Mean speed uses estimated distance and only valid intervals, not the full trip. '
+                'Stopped time counts only intervals whose endpoint speeds plus reported uncertainties '
+                'are at most 0.5 m/s; missing, uncertain and transition intervals are excluded. '
                 'Speed is reported by the GPS provider and is not certified.',
               ),
             ],

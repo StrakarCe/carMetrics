@@ -12,12 +12,16 @@ data class GnssFix(
     val longitude: Double,
     val horizontalAccuracyM: Double?,
     val speedMps: Double?,
+    val speedAccuracyMps: Double? = null,
 )
 
 data class GnssSummary(
     val distanceM: Double?,
     val coveredDurationMs: Long,
     val maxProviderSpeedMps: Double?,
+    val meanCoveredSpeedMps: Double?,
+    val stoppedDurationMs: Long?,
+    val speedCoveredDurationMs: Long,
     val validFixes: Long,
     val rejectedFixes: Long,
     val gaps: Long,
@@ -30,6 +34,8 @@ class GnssStatistics {
     private var coveredDurationNs = 0L
     private var hasValidInterval = false
     private var maximumSpeed: Double? = null
+    private var speedCoveredDurationNs = 0L
+    private var stoppedDurationNs = 0L
     private var validFixes = 0L
     private var rejectedFixes = 0L
     private var gaps = 0L
@@ -72,6 +78,14 @@ class GnssStatistics {
             } else {
                 hasValidInterval = true
                 coveredDurationNs += delta
+                val previousStopped = classifiedStopped(prior)
+                val currentStopped = classifiedStopped(fix)
+                if (previousStopped != null && previousStopped == currentStopped) {
+                    speedCoveredDurationNs += delta
+                    if (previousStopped) {
+                        stoppedDurationNs += delta
+                    }
+                }
                 if (distance > start.horizontalAccuracyM!! + accuracy) {
                     distanceM += distance
                     anchor = fix
@@ -87,10 +101,26 @@ class GnssStatistics {
         distanceM = if (hasValidInterval) distanceM else null,
         coveredDurationMs = coveredDurationNs / 1_000_000L,
         maxProviderSpeedMps = maximumSpeed,
+        meanCoveredSpeedMps = if (hasValidInterval) distanceM / (coveredDurationNs / NANOS_PER_SECOND) else null,
+        stoppedDurationMs = if (speedCoveredDurationNs > 0) stoppedDurationNs / 1_000_000L else null,
+        speedCoveredDurationMs = speedCoveredDurationNs / 1_000_000L,
         validFixes = validFixes,
         rejectedFixes = rejectedFixes,
         gaps = gaps,
     )
+
+    private fun classifiedStopped(fix: GnssFix): Boolean? {
+        val speed = fix.speedMps ?: return null
+        val accuracy = fix.speedAccuracyMps ?: return null
+        if (!speed.isFinite() || speed !in 0.0..MAX_DERIVED_SPEED_MPS ||
+            !accuracy.isFinite() || accuracy < 0.0
+        ) return null
+        return when {
+            speed + accuracy <= STOPPED_SPEED_MPS -> true
+            speed - accuracy > STOPPED_SPEED_MPS -> false
+            else -> null
+        }
+    }
 
     private fun distanceBetween(first: GnssFix, second: GnssFix): Double {
         val latitude1 = Math.toRadians(first.latitude)
@@ -108,5 +138,6 @@ class GnssStatistics {
         private const val MAX_ACCURACY_M = 50.0
         private const val MAX_GAP_NS = 15_000_000_000L
         private const val MAX_DERIVED_SPEED_MPS = 100.0
+        private const val STOPPED_SPEED_MPS = 0.5
     }
 }

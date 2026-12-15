@@ -376,6 +376,7 @@ class TelemetryMathTest {
 
         val summary = statistics.summary()
         assertEquals(11.12, summary.distanceM!!, 0.1)
+        assertEquals(11.12 / 5.0, summary.meanCoveredSpeedMps!!, 0.02)
         assertEquals(5_000L, summary.coveredDurationMs)
         assertEquals(4.0, summary.maxProviderSpeedMps!!, 0.0)
         assertEquals(3L, summary.validFixes)
@@ -393,6 +394,8 @@ class TelemetryMathTest {
         val summary = statistics.summary()
         assertNull(summary.distanceM)
         assertNull(summary.maxProviderSpeedMps)
+        assertNull(summary.meanCoveredSpeedMps)
+        assertNull(summary.stoppedDurationMs)
         assertEquals(1L, summary.rejectedFixes)
         assertEquals(2L, summary.gaps)
         assertEquals(0L, summary.coveredDurationMs)
@@ -429,6 +432,26 @@ class TelemetryMathTest {
         statistics.add(GnssFix(2_000_000_000, 0.0, 0.0, 2.0, null))
         assertEquals(0.0, statistics.summary().distanceM!!, 0.0)
         assertEquals(1L, statistics.summary().rejectedFixes)
+    }
+
+    @Test
+    fun gnssStoppedTimeExcludesGapsTransitionsAndUncertainSpeeds() {
+        val statistics = GnssStatistics()
+        fun add(seconds: Long, speed: Double?, accuracy: Double?) = statistics.add(
+            GnssFix(seconds * 1_000_000_000L, 0.0, 0.0, 2.0, speed, accuracy),
+        )
+        add(0, 0.1, 0.2)
+        add(2, 0.2, 0.2)
+        add(3, 0.4, 0.3)
+        add(4, 2.0, 0.2)
+        add(5, 2.0, 0.2)
+        add(6, null, null)
+        add(30, 0.1, 0.1)
+        val summary = statistics.summary()
+        assertEquals(2_000L, summary.stoppedDurationMs)
+        assertEquals(3_000L, summary.speedCoveredDurationMs)
+        assertEquals(1L, summary.gaps)
+        assertEquals(0.0, summary.meanCoveredSpeedMps!!, 0.0)
     }
 
     @Test
