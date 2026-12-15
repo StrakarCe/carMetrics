@@ -63,6 +63,7 @@ class RecordingSnapshot {
     required this.ratesHz,
     required this.sensorStates,
     this.liveSpeedMps,
+    this.liveDurationMs,
     this.batteryPercent,
     this.storageAvailableBytes,
     this.storageLow,
@@ -80,6 +81,7 @@ class RecordingSnapshot {
   final Map<String, String> sensorStates;
   final String? error;
   final double? liveSpeedMps;
+  final int? liveDurationMs;
   final int? batteryPercent;
   final int? storageAvailableBytes;
   final bool? storageLow;
@@ -116,6 +118,7 @@ class RecordingSnapshot {
       sensorStates: sensorStates,
       error: map['error'] as String?,
       liveSpeedMps: (map['liveSpeedMps'] as num?)?.toDouble(),
+      liveDurationMs: map['liveDurationMs'] as int?,
       batteryPercent: map['batteryPercent'] as int?,
       storageAvailableBytes: map['storageAvailableBytes'] as int?,
       storageLow: map['storageLow'] as bool?,

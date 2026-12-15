@@ -19,6 +19,7 @@
 - Serialized ingestion shutdown with sensor callbacks so that the writer cannot finish before an in-flight sample has been queued; reject overlapping starts and mark stale trips interrupted before starting a new one.
 - Added a paginated local trip history showing stored state, duration when available, sample counters and errors.
 - Added live provider GPS speed to the recording dashboard with monotonic freshness and accuracy checks.
+- Added monotonic live duration while the recording start is known to the running process.
 - Added device-reported battery percentage to the dashboard, with an explicit unavailable state.
 - Added free-space diagnostics and a provisional low-storage warning in the dashboard and recording notification.
 - Added history search over saved vehicle-name snapshots and trip identifiers before pagination.

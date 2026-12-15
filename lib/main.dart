@@ -464,6 +464,12 @@ class _RecordingCard extends StatelessWidget {
                     ? 'GPS speed: Not available'
                     : 'GPS speed: ${(current!.liveSpeedMps! * 3.6).toStringAsFixed(1)} km/h',
               ),
+            if (isRecording)
+              Text(
+                current?.liveDurationMs == null
+                    ? 'Duration: Not available'
+                    : 'Duration: ${_duration(Duration(milliseconds: current!.liveDurationMs!))}',
+              ),
             Text('Samples received: ${current?.acceptedSamples ?? 0}'),
             Text('Samples saved: ${current?.savedSamples ?? 0}'),
             Text('Samples dropped: ${current?.droppedSamples ?? 0}'),
@@ -491,6 +497,12 @@ class _RecordingCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  String _duration(Duration duration) {
+    final minutes = (duration.inMinutes % 60).toString().padLeft(2, '0');
+    final seconds = (duration.inSeconds % 60).toString().padLeft(2, '0');
+    return '${duration.inHours}:$minutes:$seconds';
   }
 }
 

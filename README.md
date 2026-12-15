@@ -11,6 +11,7 @@ The mount editor offers exact screen-up presets for each cardinal top direction 
 
 Starting without a vehicle, mount or current mount calibration requires acknowledging a warning. Raw recording remains possible, but vehicle-frame or calibrated analysis may be unavailable.
 While recording, the dashboard displays provider GPS speed only for a recent fix with usable horizontal accuracy; an absent or stale speed is shown as unavailable rather than zero. It is an estimate, not a certified speedometer.
+The live duration uses the monotonic start time while it is known in the running process; after a process restart it may be unavailable. Completed-trip duration remains available from stored timestamps when valid.
 The dashboard also reports the battery percentage when Android provides it, refreshed during recording or when diagnostics are refreshed.
 Available app-storage space is checked at the same times. Below 256 MiB the dashboard and recording notification warn of possible failure; this threshold is provisional and cannot guarantee enough space for a trip.
 

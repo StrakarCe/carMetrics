@@ -40,6 +40,7 @@ void main() {
             'ratesHz': <String, double>{},
             'sensorStates': <String, String>{},
             'liveSpeedMps': speedAvailable ? 12.0 : null,
+            'liveDurationMs': speedAvailable ? 3723000 : null,
             'batteryPercent': speedAvailable ? 62 : null,
             'storageAvailableBytes': speedAvailable ? 104857600 : null,
             'storageLow': speedAvailable,
@@ -55,6 +56,7 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: RecordingPage()));
     await tester.pumpAndSettle();
     expect(find.text('GPS speed: 43.2 km/h'), findsOneWidget);
+    expect(find.text('Duration: 1:02:03'), findsOneWidget);
     expect(find.text('Battery: 62%'), findsOneWidget);
     expect(find.text('Storage available: 100 MiB'), findsOneWidget);
     expect(find.textContaining('Low storage:'), findsOneWidget);
@@ -62,6 +64,7 @@ void main() {
     await tester.tap(find.byTooltip('Refresh diagnostics'));
     await tester.pumpAndSettle();
     expect(find.text('GPS speed: Not available'), findsOneWidget);
+    expect(find.text('Duration: Not available'), findsOneWidget);
     expect(find.text('Battery: Not available'), findsOneWidget);
     expect(
       find.text('Storage status unavailable: filesystem error'),

@@ -377,6 +377,7 @@ class MainActivity : FlutterActivity() {
                                     "storageLow" to storage.isLow,
                                     "storageError" to storage.error,
                                     "liveSpeedMps" to if (isLive) TripState.liveSpeedMps() else null,
+                                    "liveDurationMs" to if (isLive) TripState.liveDurationMs() else null,
                                     "acceptedSamples" to TripState.acceptedSamples,
                                     "savedSamples" to TripState.savedSamples,
                                     "droppedSamples" to TripState.droppedSamples,
@@ -436,7 +437,7 @@ class MainActivity : FlutterActivity() {
                     }
                     val elapsedNs = SystemClock.elapsedRealtimeNanos()
                     val tripId = database.createTrip(System.currentTimeMillis(), elapsedNs, vehicleId, mountId)
-                    TripState.reset(tripId)
+                    TripState.reset(tripId, elapsedNs)
                     val intent = Intent(applicationContext, TripRecordingService::class.java).apply {
                         action = TripRecordingService.ACTION_START
                         putExtra(TripRecordingService.EXTRA_TRIP_ID, tripId)

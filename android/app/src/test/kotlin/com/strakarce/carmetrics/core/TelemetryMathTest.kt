@@ -25,6 +25,14 @@ import kotlin.math.PI
 
 class TelemetryMathTest {
     @Test
+    fun liveDurationRequiresAValidMonotonicStart() {
+        assertEquals(1234L, elapsedDurationMs(10_000_000L, 1_244_000_000L))
+        assertNull(elapsedDurationMs(null, 10))
+        assertNull(elapsedDurationMs(-1, 10))
+        assertNull(elapsedDurationMs(11, 10))
+    }
+
+    @Test
     fun storageWarningStartsBelowTheFreeSpaceThreshold() {
         assertTrue(StorageStatus(StorageStatus.WARNING_BYTES - 1, null).isLow)
         assertFalse(StorageStatus(StorageStatus.WARNING_BYTES, null).isLow)

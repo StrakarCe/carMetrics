@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import com.strakarce.carmetrics.core.liveGpsSpeedMps
+import com.strakarce.carmetrics.core.elapsedDurationMs
 import io.flutter.plugin.common.EventChannel
 
 object TripState {
@@ -30,6 +31,12 @@ object TripState {
 
     @Volatile
     var liveGpsFix: GpsSample? = null
+
+    @Volatile
+    var startedElapsedNs: Long? = null
+
+    fun liveDurationMs(): Long? =
+        if (state == "recording") elapsedDurationMs(startedElapsedNs, SystemClock.elapsedRealtimeNanos()) else null
 
     fun liveSpeedMps(): Double? {
         if (state != "recording" || gpsState != "receiving") return null
@@ -79,6 +86,7 @@ object TripState {
             "storageLow" to currentStorage.isLow,
             "storageError" to currentStorage.error,
             "liveSpeedMps" to liveSpeedMps(),
+            "liveDurationMs" to liveDurationMs(),
             "acceptedSamples" to acceptedSamples,
             "savedSamples" to savedSamples,
             "droppedSamples" to droppedSamples,
@@ -99,8 +107,9 @@ object TripState {
         publish()
     }
 
-    fun reset(trip: String) {
+    fun reset(trip: String, startNs: Long) {
         tripId = trip
+        startedElapsedNs = startNs
         state = "starting"
         gpsState = "waiting"
         liveGpsFix = null
