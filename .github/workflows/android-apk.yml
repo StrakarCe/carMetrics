@@ -42,6 +42,16 @@ jobs:
       - name: Build debug APK
         run: flutter build apk --debug
 
+      - name: Verify merged manifest is offline
+        shell: bash
+        run: |
+          manifest="build/app/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml"
+          test -f "$manifest"
+          if grep -Fq 'android.permission.INTERNET' "$manifest"; then
+            echo "::error::The merged APK manifest requests Internet access."
+            exit 1
+          fi
+
       - name: Run Android unit tests
         run: cd android && ./gradlew testDebugUnitTest
 

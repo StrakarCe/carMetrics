@@ -10,6 +10,7 @@
 - Added Kotlin sensor inventory, sampling-rate measurement, a location foreground service, GPS/IMU capture and batched SQLite persistence.
 - Added a runtime manifest without the `INTERNET` permission and explicit recording permissions/notification.
 - Added GitHub Actions to analyze and build a debug APK on pushes, pull requests, and manual dispatch, then upload it as an artifact.
+- Added a CI check that fails if the merged debug manifest requests Internet access.
 - GitHub Actions built and uploaded a debug APK for commit `31d9bb4`; the app has not been validated on a physical device.
 - Added pure Kotlin coordinate, calibration, acceleration, filtering and longitudinal-event primitives with JVM unit tests.
 - Ran pure JVM tests locally using the Kotlin compiler and JUnit bundled with IntelliJ; no Android emulator was used.
@@ -18,6 +19,7 @@
 - Serialized ingestion shutdown with sensor callbacks so that the writer cannot finish before an in-flight sample has been queued; reject overlapping starts and mark stale trips interrupted before starting a new one.
 - Added a paginated local trip history showing stored state, duration when available, sample counters and errors.
 - Built a debug APK locally with history, GNSS summary, vehicle profiles, GPX and CSV export; Flutter analysis, widget tests and JVM tests passed without an emulator.
+- Built an optimized release-variant APK locally, signed with the Android debug key only; it is not a production-signed release.
 - Added an on-demand GNSS summary with estimated distance, provider speed and explicit quality/gap counters; provisional limits are documented in `algorithms.md`.
 - Added estimated mean speed over valid GPS coverage and conservative stopped-time classification with explicit speed coverage.
 - Added local vehicle profile creation, editing, deletion and trip selection, with a forward SQLite migration and historical name/type snapshots.
@@ -45,6 +47,7 @@
 - Additional GNSS statistics, longer-window analysis and physical validation of motorcycle lean estimation.
 - Flutter live-trip details, summaries and analysis screens.
 - Automated and physical-device validation.
+- Production signing and a release distribution policy.
 
 ## Known blockers and limitations
 

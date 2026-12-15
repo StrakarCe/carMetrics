@@ -28,12 +28,15 @@ flutter pub get
 flutter analyze
 flutter test
 flutter build apk --debug
+flutter build apk --release
 ```
+
+The current release build uses Android's **debug signing key**. It is an optimized test build, not a production-signed release; do not distribute it as a production APK. A release keystore and secure signing configuration are still required for distribution.
 
 For a connected physical device, verify permissions, foreground notification, screen-off collection, GPS loss/recovery, monotonic timestamp ordering, persisted sample counters, interruption recovery and export checksums. Unit tests alone do not validate physical accuracy.
 
-The GitHub workflow also runs `testDebugUnitTest`, which executes pure JVM math/calibration tests and does not launch an Android emulator. A debug APK was produced in CI for commit `31d9bb4`; it has not been validated on a physical device.
+The GitHub workflow also runs `testDebugUnitTest`, which executes pure JVM math/calibration tests and does not launch an Android emulator. Debug and debug-signed release APKs have been built locally; neither has been validated on a physical device. See [validation.md](validation.md).
 
 ## GitHub Actions
 
-`.github/workflows/android-apk.yml` runs on pushes to `main`, pull requests, and manual dispatch. It uses Flutter 3.50.3 and JDK 21, resolves packages, runs `flutter analyze` and `flutter test`, builds a **debug** APK, and uploads `roadtrack-debug-apk` for 14 days. This is a CI build artifact, not a release-signed APK and not an automated Play Store deployment. Release signing/deployment must be added separately with protected repository secrets and an agreed release policy.
+`.github/workflows/android-apk.yml` runs on pushes to `main`, pull requests, and manual dispatch. It uses Flutter 3.50.3 and JDK 21, resolves packages, runs `flutter analyze` and `flutter test`, builds a **debug** APK, checks its merged manifest for the Internet permission, and uploads `roadtrack-debug-apk` for 14 days. This is a CI build artifact, not a release-signed APK and not an automated Play Store deployment. Release signing/deployment must be added separately with protected repository secrets and an agreed release policy.
