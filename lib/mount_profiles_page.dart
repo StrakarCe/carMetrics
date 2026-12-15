@@ -246,6 +246,13 @@ class _MountDialog extends StatefulWidget {
 }
 
 class _MountDialogState extends State<_MountDialog> {
+  static const _presets = <String, List<double>>{
+    'Screen up, top forward': [0.7071067811865476, 0, 0, -0.7071067811865476],
+    'Screen up, top backward': [0.7071067811865476, 0, 0, 0.7071067811865476],
+    'Screen up, top left': [1, 0, 0, 0],
+    'Screen up, top right': [0, 0, 0, 1],
+    'Screen rearward, top up': [0.5, 0.5, -0.5, -0.5],
+  };
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _name;
   late final List<TextEditingController> _components;
@@ -282,6 +289,25 @@ class _MountDialogState extends State<_MountDialog> {
           children: [
             const Text(
               'Quaternion rotating phone axes into vehicle axes: X forward, Y left, Z up.',
+            ),
+            PopupMenuButton<List<double>>(
+              tooltip: 'Choose orientation preset',
+              onSelected: (values) {
+                for (var index = 0; index < _components.length; index++) {
+                  _components[index].text = values[index].toString();
+                }
+              },
+              itemBuilder: (_) => [
+                for (final preset in _presets.entries)
+                  PopupMenuItem(value: preset.value, child: Text(preset.key)),
+              ],
+              child: const ListTile(
+                title: Text('Apply orientation preset'),
+                subtitle: Text(
+                  'Use only if the phone is mounted exactly as described.',
+                ),
+                trailing: Icon(Icons.arrow_drop_down),
+              ),
             ),
             TextFormField(
               controller: _name,

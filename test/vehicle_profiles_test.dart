@@ -164,6 +164,58 @@ void main() {
     expect(await TelemetryBridge().startTrip(vehicleId: 'v1'), 'trip-1');
   });
 
+  testWidgets(
+    'orientation presets map phone axes to the described directions',
+    (tester) async {
+      messenger.setMockMethodCallHandler(channel, (_) async => <Object>[]);
+      await tester.pumpWidget(
+        const MaterialApp(home: MountProfilesScreen(vehicleId: 'v1')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add mount'));
+      await tester.pumpAndSettle();
+
+      List<double> rotate(List<double> q, List<double> v) {
+        final w = q[0], x = q[1], y = q[2], z = q[3];
+        final tx = 2 * (y * v[2] - z * v[1]);
+        final ty = 2 * (z * v[0] - x * v[2]);
+        final tz = 2 * (x * v[1] - y * v[0]);
+        return [
+          v[0] + w * tx + y * tz - z * ty,
+          v[1] + w * ty + z * tx - x * tz,
+          v[2] + w * tz + x * ty - y * tx,
+        ];
+      }
+
+      final cases = <String, (List<double>, List<double>)>{
+        'Screen up, top forward': ([1, 0, 0], [0, 0, 1]),
+        'Screen up, top backward': ([-1, 0, 0], [0, 0, 1]),
+        'Screen up, top left': ([0, 1, 0], [0, 0, 1]),
+        'Screen up, top right': ([0, -1, 0], [0, 0, 1]),
+        'Screen rearward, top up': ([0, 0, 1], [-1, 0, 0]),
+      };
+      for (final entry in cases.entries) {
+        await tester.tap(find.byTooltip('Choose orientation preset'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(entry.key));
+        await tester.pumpAndSettle();
+        final fields = tester
+            .widgetList<TextFormField>(find.byType(TextFormField))
+            .toList();
+        final q = fields
+            .skip(1)
+            .map((field) => double.parse(field.controller!.text))
+            .toList();
+        final top = rotate(q, [0, 1, 0]);
+        final screen = rotate(q, [0, 0, 1]);
+        for (var index = 0; index < 3; index++) {
+          expect(top[index], closeTo(entry.value.$1[index], 1e-12));
+          expect(screen[index], closeTo(entry.value.$2[index], 1e-12));
+        }
+      }
+    },
+  );
+
   testWidgets('creates and deletes a mount profile', (tester) async {
     final mounts = <Map<String, Object>>[];
     messenger.setMockMethodCallHandler(channel, (call) async {

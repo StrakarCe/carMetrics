@@ -31,6 +31,7 @@
 - Added provisional GPS ascent/descent with vertical-accuracy checks, gap/spike rejection and altitude coverage.
 - Added local vehicle profile creation, editing, deletion and trip selection, with a forward SQLite migration and historical name/type snapshots.
 - Added vehicle-specific mount profiles, explicit orientation quaternions, trip selection and historical orientation snapshots with SQLite migration v4.
+- Added explicitly described screen-up and upright mount orientation presets alongside custom quaternions.
 - Added a bounded foreground stationary calibration, stability rejection, persistence and orientation revision tracking with SQLite migration v5.
 - Added a pre-recording warning when vehicle, mount or current calibration is missing, while preserving explicitly acknowledged raw-only recording.
 - Added sensor identity traceability for new calibrations with SQLite migration v6; identities for pre-v6 calibrations remain unknown.
