@@ -442,6 +442,12 @@ class _RecordingCard extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text('GPS: ${current?.gpsState ?? 'unknown'}'),
+            if (isRecording)
+              Text(
+                current?.liveSpeedMps == null
+                    ? 'GPS speed: Not available'
+                    : 'GPS speed: ${(current!.liveSpeedMps! * 3.6).toStringAsFixed(1)} km/h',
+              ),
             Text('Samples received: ${current?.acceptedSamples ?? 0}'),
             Text('Samples saved: ${current?.savedSamples ?? 0}'),
             Text('Samples dropped: ${current?.droppedSamples ?? 0}'),

@@ -9,6 +9,7 @@ The prototype includes vehicle profiles, sensor inventory, measured callback rat
 Mount profiles are associated with a vehicle and accept an explicitly supplied phone-to-vehicle quaternion (`w, x, y, z`), normalized on save. Select the vehicle and then its mount before recording. With the vehicle parked and the phone secured, a five-second stationary calibration can be run from the mount screen. Accepted results are stored and linked to subsequent trips until the mount orientation changes. Rotation and calibration details are included in structured exports; thresholds and accuracy remain unvalidated on a physical device.
 
 Starting without a vehicle, mount or current mount calibration requires acknowledging a warning. Raw recording remains possible, but vehicle-frame or calibrated analysis may be unavailable.
+While recording, the dashboard displays provider GPS speed only for a recent fix with usable horizontal accuracy; an absent or stale speed is shown as unavailable rather than zero. It is an estimate, not a certified speedometer.
 
 The motion analysis accessible from a finished trip summarizes gravity-corrected acceleration using the recorded mount orientation. It displays the selected sensor keys, rejected-sample count and provisional event counts. It does not apply calibration bias or filtering; missing orientation or sensor data is reported rather than replaced with zero. These estimates are not certified.
 

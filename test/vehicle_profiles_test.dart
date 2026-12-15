@@ -19,6 +19,43 @@ void main() {
     messenger.setMockMethodCallHandler(events, null);
   });
 
+  testWidgets('shows only the current native GPS speed while recording', (
+    tester,
+  ) async {
+    var speedAvailable = true;
+    messenger.setMockMethodCallHandler(events, (_) async => null);
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'getCapabilities':
+        case 'listVehicles':
+          return <Object>[];
+        case 'getRecordingState':
+          return <String, Object?>{
+            'tripId': 't1',
+            'state': 'recording',
+            'gpsState': 'receiving',
+            'acceptedSamples': 1,
+            'savedSamples': 1,
+            'droppedSamples': 0,
+            'ratesHz': <String, double>{},
+            'sensorStates': <String, String>{},
+            'liveSpeedMps': speedAvailable ? 12.0 : null,
+            'error': null,
+          };
+        default:
+          throw PlatformException(code: 'unexpected_method');
+      }
+    });
+    await tester.pumpWidget(const MaterialApp(home: RecordingPage()));
+    await tester.pumpAndSettle();
+    expect(find.text('GPS speed: 43.2 km/h'), findsOneWidget);
+    speedAvailable = false;
+    await tester.tap(find.byTooltip('Refresh diagnostics'));
+    await tester.pumpAndSettle();
+    expect(find.text('GPS speed: Not available'), findsOneWidget);
+    expect(find.text('GPS speed: 0.0 km/h'), findsNothing);
+  });
+
   testWidgets('creates, edits and deletes a vehicle profile', (tester) async {
     final vehicles = <Map<String, Object>>[];
     messenger.setMockMethodCallHandler(channel, (call) async {

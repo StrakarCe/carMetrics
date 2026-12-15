@@ -62,6 +62,7 @@ class RecordingSnapshot {
     required this.droppedSamples,
     required this.ratesHz,
     required this.sensorStates,
+    this.liveSpeedMps,
     this.error,
   });
 
@@ -74,6 +75,7 @@ class RecordingSnapshot {
   final Map<String, double> ratesHz;
   final Map<String, String> sensorStates;
   final String? error;
+  final double? liveSpeedMps;
 
   factory RecordingSnapshot.fromMap(Map<Object?, Object?> map) {
     final rawRates = map['ratesHz'];
@@ -105,6 +107,7 @@ class RecordingSnapshot {
       ratesHz: rates,
       sensorStates: sensorStates,
       error: map['error'] as String?,
+      liveSpeedMps: (map['liveSpeedMps'] as num?)?.toDouble(),
     );
   }
 }

@@ -369,6 +369,7 @@ class MainActivity : FlutterActivity() {
                                     "tripId" to if (isLive) TripState.tripId else activeTrip?.id,
                                     "state" to if (isLive) TripState.state else activeTrip?.state ?: "idle",
                                     "gpsState" to TripState.gpsState,
+                                    "liveSpeedMps" to if (isLive) TripState.liveSpeedMps() else null,
                                     "acceptedSamples" to TripState.acceptedSamples,
                                     "savedSamples" to TripState.savedSamples,
                                     "droppedSamples" to TripState.droppedSamples,

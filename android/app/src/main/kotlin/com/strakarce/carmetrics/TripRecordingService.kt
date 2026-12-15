@@ -196,8 +196,12 @@ class TripRecordingService : Service(), SensorEventListener, LocationListener {
             provider = location.provider ?: LocationManager.GPS_PROVIDER,
         )
         ingestion.runIfOpen {
-            TripState.gpsState = "receiving"
-            lastGpsFixElapsedMs = SystemClock.elapsedRealtime()
+            val lastFix = TripState.liveGpsFix
+            if (lastFix == null || sample.elapsedNs >= lastFix.elapsedNs) {
+                TripState.gpsState = "receiving"
+                TripState.liveGpsFix = sample
+                lastGpsFixElapsedMs = SystemClock.elapsedRealtime()
+            }
             TripState.acceptedSamples += 1
             if (!records.offer(QueuedRecord.Gps(sample))) {
                 TripState.droppedSamples += 1
@@ -229,6 +233,7 @@ class TripRecordingService : Service(), SensorEventListener, LocationListener {
         utcAnchorMs = System.currentTimeMillis()
         recordingStartedElapsedMs = SystemClock.elapsedRealtime()
         lastGpsFixElapsedMs = 0
+        TripState.liveGpsFix = null
         acquireWakeLock()
 
         val thread = HandlerThread("roadtrack-sensors")

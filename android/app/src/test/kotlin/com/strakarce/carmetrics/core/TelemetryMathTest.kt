@@ -24,6 +24,20 @@ import kotlin.math.PI
 
 class TelemetryMathTest {
     @Test
+    fun liveGpsSpeedRequiresARecentUsableFix() {
+        assertEquals(12.0, liveGpsSpeedMps(12.0, 5.0, 1_000_000_000L, 6_000_000_000L)!!, 0.0)
+        assertEquals(0.0, liveGpsSpeedMps(0.0, 50.0, 1, 1)!!, 0.0)
+        assertNull(liveGpsSpeedMps(12.0, 5.0, 1, 5_000_000_002L))
+        assertNull(liveGpsSpeedMps(12.0, 5.0, 2, 1))
+        assertNull(liveGpsSpeedMps(null, 5.0, 1, 1))
+        assertNull(liveGpsSpeedMps(Double.NaN, 5.0, 1, 1))
+        assertNull(liveGpsSpeedMps(-1.0, 5.0, 1, 1))
+        assertNull(liveGpsSpeedMps(101.0, 5.0, 1, 1))
+        assertNull(liveGpsSpeedMps(5.0, null, 1, 1))
+        assertNull(liveGpsSpeedMps(5.0, 51.0, 1, 1))
+    }
+
+    @Test
     fun leanSummaryRequiresAStableSegmentAndCorrectsGyroscopeBias() {
         val radians = Math.toRadians(20.0)
         val gravity = Vec3(0.0, STANDARD_GRAVITY * kotlin.math.sin(radians), STANDARD_GRAVITY * kotlin.math.cos(radians))
