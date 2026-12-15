@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import 'telemetry_bridge.dart';
+import 'trip_timeline_page.dart';
 
 class TripMotionScreen extends StatefulWidget {
   const TripMotionScreen({super.key, required this.tripId});
@@ -27,6 +28,15 @@ class _TripMotionScreenState extends State<TripMotionScreen> {
     appBar: AppBar(
       title: const Text('Motion analysis'),
       actions: [
+        IconButton(
+          tooltip: 'Synchronized timeline',
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => TripTimelineScreen(tripId: widget.tripId),
+            ),
+          ),
+          icon: const Icon(Icons.view_timeline_outlined),
+        ),
         IconButton(
           tooltip: 'Refresh motion analysis',
           onPressed: () => setState(

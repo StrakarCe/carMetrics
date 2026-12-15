@@ -24,6 +24,24 @@ import kotlin.math.PI
 
 class TelemetryMathTest {
     @Test
+    fun timelineMergeOrdersTiesAndKeepsBoundedPages() {
+        fun record(time: Long, source: Int, id: Long) = TimelineRecord(
+            TimelineCursor(time, source, id), null, null, null, null, null, null, null, null, null,
+        )
+        val sensors = listOf(record(10, 0, 1), record(10, 0, 2), record(20, 0, 3))
+        val gps = listOf(record(10, 1, 1), record(15, 1, 2))
+        val first = TimelinePages.merge(sensors, gps, 3)
+        assertEquals(
+            listOf(TimelineCursor(10, 0, 1), TimelineCursor(10, 0, 2), TimelineCursor(10, 1, 1)),
+            first.rows.map { it.cursor },
+        )
+        assertTrue(first.hasMore)
+        val last = TimelinePages.merge(sensors.drop(2), gps.drop(1), 3)
+        assertEquals(listOf(TimelineCursor(15, 1, 2), TimelineCursor(20, 0, 3)), last.rows.map { it.cursor })
+        assertFalse(last.hasMore)
+    }
+
+    @Test
     fun motionSummaryRotatesGravityCorrectedSamplesAndRejectsStaleGravity() {
         val rotation = Quaternion.fromAxisAngle(Vec3(0.0, 0.0, 1.0), PI / 2)
         val calculator = MotionSummaryCalculator(rotation, maximumGravityAgeNs = 100)

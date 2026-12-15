@@ -6,6 +6,7 @@ import 'package:roadtrack/telemetry_bridge.dart';
 import 'package:roadtrack/trip_gnss_page.dart';
 import 'package:roadtrack/trip_history_page.dart';
 import 'package:roadtrack/trip_motion_page.dart';
+import 'package:roadtrack/trip_timeline_page.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -290,6 +291,70 @@ void main() {
       300,
     );
     expect(find.textContaining('not physically validated'), findsOneWidget);
+  });
+
+  testWidgets('timeline paginates equal timestamps using the complete cursor', (
+    tester,
+  ) async {
+    final calls = <Map<Object?, Object?>>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'getTripTimeline');
+      final args = call.arguments as Map<Object?, Object?>;
+      calls.add(args);
+      if (args.containsKey('afterId')) {
+        return <String, Object>{
+          'rows': [
+            <String, Object?>{
+              'elapsedNs': 2000,
+              'offsetNs': 1000,
+              'source': 1,
+              'id': 5,
+              'latitude': 48.856612,
+              'longitude': 2.352221,
+              'speedMps': null,
+              'accuracy': 3.0,
+            },
+          ],
+          'hasMore': false,
+        };
+      }
+      return <String, Object>{
+        'rows': [
+          <String, Object?>{
+            'elapsedNs': 2000,
+            'offsetNs': 1000,
+            'source': 0,
+            'id': 4,
+            'sensorKey': 'accel',
+            'sensorType': 1,
+            'x': 1.0,
+            'y': null,
+            'z': 3.0,
+            'accuracy': 3.0,
+          },
+        ],
+        'hasMore': true,
+      };
+    });
+    await tester.pumpWidget(
+      const MaterialApp(home: TripTimelineScreen(tripId: 'trip-1')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('y unavailable'), findsOneWidget);
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    expect(calls.last, {
+      'tripId': 'trip-1',
+      'afterElapsedNs': 2000,
+      'afterSource': 0,
+      'afterId': 4,
+    });
+    expect(find.textContaining('48.856612'), findsOneWidget);
+    expect(find.textContaining('Speed unavailable'), findsOneWidget);
+    await tester.tap(find.text('Previous'));
+    await tester.pumpAndSettle();
+    expect(calls.last, {'tripId': 'trip-1'});
+    expect(find.textContaining('y unavailable'), findsOneWidget);
   });
 
   test(

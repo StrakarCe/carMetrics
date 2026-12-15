@@ -14,6 +14,7 @@ import android.database.sqlite.SQLiteException
 import com.strakarce.carmetrics.core.VehicleProfileInput
 import com.strakarce.carmetrics.core.MountProfileInput
 import com.strakarce.carmetrics.core.CalibrationEngine
+import com.strakarce.carmetrics.core.TimelineCursor
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -48,6 +49,13 @@ class MainActivity : FlutterActivity() {
                 )
                 "getGnssSummary" -> getGnssSummary(call.argument<String>("tripId"), result)
                 "getMotionSummary" -> getMotionSummary(call.argument<String>("tripId"), result)
+                "getTripTimeline" -> getTripTimeline(
+                    call.argument<String>("tripId"),
+                    call.argument<Any>("afterElapsedNs"),
+                    call.argument<Any>("afterSource"),
+                    call.argument<Any>("afterId"),
+                    result,
+                )
                 "exportGpx" -> requestExport(call.argument<String>("tripId"), ExportFormat.GPX, result)
                 "exportCsv" -> requestExport(call.argument<String>("tripId"), ExportFormat.CSV, result)
                 "exportJson" -> requestExport(call.argument<String>("tripId"), ExportFormat.JSON, result)
@@ -542,6 +550,63 @@ class MainActivity : FlutterActivity() {
                         )
                     }
                 }
+            } catch (error: SQLiteException) {
+                runOnUiThread { result.error("database_error", error.message, null) }
+            } finally {
+                database.close()
+            }
+        }
+    }
+
+    private fun getTripTimeline(
+        tripId: String?,
+        afterElapsedNs: Any?,
+        afterSource: Any?,
+        afterId: Any?,
+        result: MethodChannel.Result,
+    ) {
+        if (tripId.isNullOrBlank()) {
+            result.error("invalid_trip", "A trip identifier is required.", null)
+            return
+        }
+        val fields = listOf(afterElapsedNs, afterSource, afterId)
+        val hasCursor = fields.any { it != null }
+        if (hasCursor && fields.any { it !is Int && it !is Long }) {
+            result.error("invalid_cursor", "All timeline cursor fields must be integers.", null)
+            return
+        }
+        val cursor = if (hasCursor) {
+            val elapsed = (afterElapsedNs as Number).toLong()
+            val source = (afterSource as Number).toLong()
+            val id = (afterId as Number).toLong()
+            if (elapsed < 0 || source !in 0L..1L || id <= 0) {
+                result.error("invalid_cursor", "The timeline cursor is invalid.", null)
+                return
+            }
+            TimelineCursor(elapsed, source.toInt(), id)
+        } else null
+        worker.execute {
+            val database = TripDatabase(applicationContext)
+            try {
+                val timeline = database.timelinePage(tripId, cursor, 50)
+                val rows = timeline.page.rows.map { row ->
+                    mapOf(
+                        "elapsedNs" to row.cursor.elapsedNs,
+                        "offsetNs" to row.cursor.elapsedNs - timeline.startedElapsedNs,
+                        "source" to row.cursor.source,
+                        "id" to row.cursor.id,
+                        "sensorKey" to row.sensorKey,
+                        "sensorType" to row.sensorType,
+                        "x" to row.x, "y" to row.y, "z" to row.z,
+                        "latitude" to row.latitude, "longitude" to row.longitude,
+                        "speedMps" to row.speedMps, "accuracy" to row.accuracy,
+                    )
+                }
+                runOnUiThread { result.success(mapOf("rows" to rows, "hasMore" to timeline.page.hasMore)) }
+            } catch (error: TripNotFoundException) {
+                runOnUiThread { result.error("trip_not_found", error.message, null) }
+            } catch (error: TripStillRecordingException) {
+                runOnUiThread { result.error("trip_active", error.message, null) }
             } catch (error: SQLiteException) {
                 runOnUiThread { result.error("database_error", error.message, null) }
             } finally {

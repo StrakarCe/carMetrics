@@ -291,6 +291,69 @@ class GnssTripSummary {
   }
 }
 
+class TimelineEntry {
+  const TimelineEntry({
+    required this.elapsedNs,
+    required this.offsetNs,
+    required this.source,
+    required this.id,
+    this.sensorKey,
+    this.sensorType,
+    this.x,
+    this.y,
+    this.z,
+    this.latitude,
+    this.longitude,
+    this.speedMps,
+    this.accuracy,
+  });
+
+  final int elapsedNs;
+  final int offsetNs;
+  final int source;
+  final int id;
+  final String? sensorKey;
+  final int? sensorType;
+  final double? x;
+  final double? y;
+  final double? z;
+  final double? latitude;
+  final double? longitude;
+  final double? speedMps;
+  final double? accuracy;
+
+  factory TimelineEntry.fromMap(Map<Object?, Object?> map) => TimelineEntry(
+    elapsedNs: map['elapsedNs']! as int,
+    offsetNs: map['offsetNs']! as int,
+    source: map['source']! as int,
+    id: map['id']! as int,
+    sensorKey: map['sensorKey'] as String?,
+    sensorType: map['sensorType'] as int?,
+    x: (map['x'] as num?)?.toDouble(),
+    y: (map['y'] as num?)?.toDouble(),
+    z: (map['z'] as num?)?.toDouble(),
+    latitude: (map['latitude'] as num?)?.toDouble(),
+    longitude: (map['longitude'] as num?)?.toDouble(),
+    speedMps: (map['speedMps'] as num?)?.toDouble(),
+    accuracy: (map['accuracy'] as num?)?.toDouble(),
+  );
+}
+
+class TripTimelinePage {
+  const TripTimelinePage({required this.rows, required this.hasMore});
+
+  final List<TimelineEntry> rows;
+  final bool hasMore;
+
+  factory TripTimelinePage.fromMap(Map<Object?, Object?> map) =>
+      TripTimelinePage(
+        rows: (map['rows']! as List<Object?>)
+            .map((row) => TimelineEntry.fromMap(row! as Map<Object?, Object?>))
+            .toList(growable: false),
+        hasMore: map['hasMore']! as bool,
+      );
+}
+
 class MotionTripSummary {
   const MotionTripSummary({
     required this.reason,
@@ -466,6 +529,27 @@ class TelemetryBridge {
       throw StateError('The native motion summary is unavailable.');
     }
     return MotionTripSummary.fromMap(result);
+  }
+
+  Future<TripTimelinePage> getTripTimeline(
+    String tripId, {
+    TimelineEntry? after,
+  }) async {
+    final result = await _methods.invokeMapMethod<Object?, Object?>(
+      'getTripTimeline',
+      <String, Object>{
+        'tripId': tripId,
+        if (after != null) ...{
+          'afterElapsedNs': after.elapsedNs,
+          'afterSource': after.source,
+          'afterId': after.id,
+        },
+      },
+    );
+    if (result == null) {
+      throw StateError('The native trip timeline is unavailable.');
+    }
+    return TripTimelinePage.fromMap(result);
   }
 
   Future<GpxExportResult> exportGpx(String tripId) async {

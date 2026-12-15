@@ -25,6 +25,10 @@ import com.strakarce.carmetrics.core.CalibrationResult
 import com.strakarce.carmetrics.core.MotionSummary
 import com.strakarce.carmetrics.core.MotionSummaryCalculator
 import com.strakarce.carmetrics.core.Vec3
+import com.strakarce.carmetrics.core.TimelineCursor
+import com.strakarce.carmetrics.core.TimelinePage
+import com.strakarce.carmetrics.core.TimelinePages
+import com.strakarce.carmetrics.core.TimelineRecord
 import java.util.UUID
 import java.io.Writer
 import java.io.OutputStream
@@ -82,6 +86,8 @@ data class TripMotionSummary(
     val hasCalibration: Boolean,
     val measurements: MotionSummary?,
 )
+
+data class TripTimelinePage(val startedElapsedNs: Long, val page: TimelinePage)
 
 class VehicleLimitException : IllegalStateException("At most 100 vehicle profiles are supported.")
 class VehicleInUseException : IllegalStateException("A recording is using this vehicle.")
@@ -820,6 +826,71 @@ class TripDatabase(context: Context) :
         return statistics.summary()
     }
 
+    fun timelinePage(tripId: String, after: TimelineCursor?, limit: Int): TripTimelinePage {
+        require(limit in 1..100)
+        val db = readableDatabase
+        val started = db.query(
+            "trips", arrayOf("state", "started_elapsed_ns"),
+            "id = ?", arrayOf(tripId), null, null, null, "1",
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) throw TripNotFoundException()
+            if (cursor.getString(0) == "recording") throw TripStillRecordingException()
+            cursor.getLong(1)
+        }
+        fun predicate(source: Int): Pair<String, List<String>> {
+            if (after == null) return "" to emptyList()
+            val time = after.elapsedNs.toString()
+            return when {
+                source < after.source -> " AND r.elapsed_ns > ?" to listOf(time)
+                source > after.source -> " AND r.elapsed_ns >= ?" to listOf(time)
+                else -> " AND (r.elapsed_ns > ? OR (r.elapsed_ns = ? AND r.id > ?))" to
+                    listOf(time, time, after.id.toString())
+            }
+        }
+        val (sensorWhere, sensorArgs) = predicate(0)
+        val sensorRows = db.rawQuery(
+            """
+            SELECT r.elapsed_ns, r.id, r.sensor_key, s.android_type,
+              r.value_0, r.value_1, r.value_2, r.accuracy
+            FROM raw_measurements r JOIN sensors s ON s.sensor_key = r.sensor_key
+            WHERE r.trip_id = ? AND s.android_type IN (1, 4, 9)$sensorWhere
+            ORDER BY r.elapsed_ns ASC, r.id ASC LIMIT ?
+            """.trimIndent(),
+            (listOf(tripId) + sensorArgs + (limit + 1).toString()).toTypedArray(),
+        ).use { cursor ->
+            val rows = mutableListOf<TimelineRecord>()
+            while (cursor.moveToNext()) {
+                rows.add(TimelineRecord(
+                    TimelineCursor(cursor.getLong(0), 0, cursor.getLong(1)),
+                    cursor.getString(2), cursor.getInt(3),
+                    cursor.nullableDouble(4), cursor.nullableDouble(5), cursor.nullableDouble(6),
+                    null, null, null, cursor.nullableDouble(7),
+                ))
+            }
+            rows
+        }
+        val (gpsWhere, gpsArgs) = predicate(1)
+        val gpsRows = db.rawQuery(
+            """
+            SELECT r.elapsed_ns, r.id, r.latitude, r.longitude, r.speed_mps, r.horizontal_accuracy_m
+            FROM gps_measurements r WHERE r.trip_id = ?$gpsWhere
+            ORDER BY r.elapsed_ns ASC, r.id ASC LIMIT ?
+            """.trimIndent(),
+            (listOf(tripId) + gpsArgs + (limit + 1).toString()).toTypedArray(),
+        ).use { cursor ->
+            val rows = mutableListOf<TimelineRecord>()
+            while (cursor.moveToNext()) {
+                rows.add(TimelineRecord(
+                    TimelineCursor(cursor.getLong(0), 1, cursor.getLong(1)),
+                    null, null, null, null, null, cursor.nullableDouble(2), cursor.nullableDouble(3),
+                    cursor.nullableDouble(4), cursor.nullableDouble(5),
+                ))
+            }
+            rows
+        }
+        return TripTimelinePage(started, TimelinePages.merge(sensorRows, gpsRows, limit))
+    }
+
     fun motionSummary(tripId: String): TripMotionSummary {
         val db = readableDatabase
         val configuration = db.query(
@@ -1078,6 +1149,9 @@ class TripDatabase(context: Context) :
 
     private fun android.database.Cursor.doubleText(index: Int): String? =
         if (isNull(index)) null else getDouble(index).toString()
+
+    private fun android.database.Cursor.nullableDouble(index: Int): Double? =
+        if (isNull(index)) null else getDouble(index)
 
     private fun android.database.Cursor.nullableText(index: Int): String? =
         if (isNull(index)) null else getString(index)
