@@ -35,12 +35,15 @@ Initial methods:
 |---|---|---|
 | `getCapabilities` | none | sensors and static characteristics; no claim that a requested rate was achieved |
 | `getTripState` | none | idle, recording, interrupted, or error plus persisted trip id |
+| `getTripHistory` | optional previous start timestamp and trip id | up to 30 stored trips, ordered newest first, and a `hasMore` flag |
 | `startTrip` | vehicle/profile ids and requested rates | started trip id or explicit permission/storage/service error |
 | `stopTrip` | trip id | final counters and completion state |
 | `getTripSummary` | trip id | stored summary |
 | `getMeasurements` | trip id, stream, cursor, limit | bounded ordered page |
 
 Events include `tripState`, `samplingRates`, `recordingCounters`, `gpsState`, and `storageWarning`. Event messages are snapshots, not the durable source of truth; clients reconnect using `getTripState`. The contract includes a schema/API version and unknown fields must be safely ignored.
+
+The current history implementation uses `getTripHistory` with a `(startedUtcMs, id)` cursor. The displayed duration is derived from monotonic start/end times when both are available; an interrupted trip without an end time has no inferred duration. Existing history counters are the last persisted counters, not live samples.
 
 ## Time and data integrity
 

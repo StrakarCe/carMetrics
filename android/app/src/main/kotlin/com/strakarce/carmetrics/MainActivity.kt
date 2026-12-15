@@ -31,6 +31,11 @@ class MainActivity : FlutterActivity() {
                 "getCapabilities" -> result.success(getSensorCapabilities())
                 "requestPermissions" -> requestRecordingPermissions(result)
                 "getRecordingState" -> getRecordingState(result)
+                "getTripHistory" -> getTripHistory(
+                    call.argument<Any>("beforeStartedUtcMs"),
+                    call.argument<Any>("beforeId"),
+                    result,
+                )
                 "startTrip" -> startTrip(result)
                 "stopTrip" -> stopTrip(call.argument<String>("tripId"), result)
                 else -> result.notImplemented()
@@ -254,6 +259,48 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun getTripHistory(
+        beforeStartedUtcMs: Any?,
+        beforeId: Any?,
+        result: MethodChannel.Result,
+    ) {
+        if (
+            (beforeStartedUtcMs == null) != (beforeId == null) ||
+            (beforeStartedUtcMs != null && beforeStartedUtcMs !is Int && beforeStartedUtcMs !is Long) ||
+            (beforeId != null && (beforeId !is String || beforeId.isBlank()))
+        ) {
+            result.error("invalid_cursor", "Both valid history cursor fields are required.", null)
+            return
+        }
+        val timestamp = (beforeStartedUtcMs as? Number)?.toLong()
+        val id = beforeId
+        worker.execute {
+            val database = TripDatabase(applicationContext)
+            try {
+                val rows = database.tripHistory(timestamp, id, HISTORY_PAGE_SIZE + 1)
+                val entries = rows.take(HISTORY_PAGE_SIZE).map { trip ->
+                    mapOf(
+                        "id" to trip.id,
+                        "state" to trip.state,
+                        "startedUtcMs" to trip.startedUtcMs,
+                        "durationMs" to trip.durationMs,
+                        "acceptedSamples" to trip.acceptedSamples,
+                        "savedSamples" to trip.savedSamples,
+                        "droppedSamples" to trip.droppedSamples,
+                        "error" to trip.error,
+                    )
+                }
+                runOnUiThread {
+                    result.success(mapOf("trips" to entries, "hasMore" to (rows.size > HISTORY_PAGE_SIZE)))
+                }
+            } catch (error: SQLiteException) {
+                runOnUiThread { result.error("database_error", error.message, null) }
+            } finally {
+                database.close()
+            }
+        }
+    }
+
     private fun stopTrip(tripId: String?, result: MethodChannel.Result) {
         if (tripId.isNullOrBlank() || tripId != TripState.tripId || !TripRecordingService.isRunning) {
             result.error("trip_not_active", "The requested trip is not currently recording.", null)
@@ -270,6 +317,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val CONTROL_CHANNEL = "roadtrack/control/v1"
         private const val EVENTS_CHANNEL = "roadtrack/events/v1"
+        private const val HISTORY_PAGE_SIZE = 30
 
         fun sensorKey(sensor: Sensor): String =
             "${sensor.type}|${sensor.vendor}|${sensor.name}|${sensor.version}|${sensor.id}"

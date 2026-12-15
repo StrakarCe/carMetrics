@@ -32,10 +32,8 @@ flutter build apk --debug
 
 For a connected physical device, verify permissions, foreground notification, screen-off collection, GPS loss/recovery, monotonic timestamp ordering, persisted sample counters, interruption recovery and export checksums. Unit tests alone do not validate physical accuracy.
 
-The GitHub workflow also runs `testDebugUnitTest`, which executes pure JVM math/calibration tests and does not launch an Android emulator. A previous run stopped at the deprecated Flutter Material import during analysis; the targeted suppression has not yet been verified by the workflow.
-
-No APK has been produced or validated in the inspected environment.
+The GitHub workflow also runs `testDebugUnitTest`, which executes pure JVM math/calibration tests and does not launch an Android emulator. A debug APK was produced in CI for commit `31d9bb4`; it has not been validated on a physical device.
 
 ## GitHub Actions
 
-`.github/workflows/android-apk.yml` runs on pushes to `main`, pull requests, and manual dispatch. It uses Flutter 3.50.3 and JDK 21, resolves packages, runs `flutter analyze`, builds a **debug** APK, and uploads `roadtrack-debug-apk` for 14 days. This is a CI build artifact, not a release-signed APK and not an automated Play Store deployment. Release signing/deployment must be added separately with protected repository secrets and an agreed release policy.
+`.github/workflows/android-apk.yml` runs on pushes to `main`, pull requests, and manual dispatch. It uses Flutter 3.50.3 and JDK 21, resolves packages, runs `flutter analyze` and `flutter test`, builds a **debug** APK, and uploads `roadtrack-debug-apk` for 14 days. This is a CI build artifact, not a release-signed APK and not an automated Play Store deployment. Release signing/deployment must be added separately with protected repository secrets and an agreed release policy.

@@ -1,0 +1,137 @@
+import 'dart:async';
+
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'telemetry_bridge.dart';
+
+class TripHistoryScreen extends StatefulWidget {
+  const TripHistoryScreen({super.key});
+
+  @override
+  State<TripHistoryScreen> createState() => _TripHistoryScreenState();
+}
+
+class _TripHistoryScreenState extends State<TripHistoryScreen> {
+  final _bridge = TelemetryBridge();
+  List<TripHistoryEntry> _trips = const [];
+  bool _hasMore = false;
+  bool _loading = false;
+  bool _loaded = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load(refresh: true));
+  }
+
+  Future<void> _load({bool refresh = false}) async {
+    if (_loading) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final page = await _bridge.getTripHistory(
+        before: refresh || _trips.isEmpty ? null : _trips.last,
+      );
+      if (!mounted) return;
+      setState(() {
+        _trips = refresh ? page.trips : [..._trips, ...page.trips];
+        _hasMore = page.hasMore;
+        _loaded = true;
+      });
+    } on PlatformException catch (error) {
+      if (mounted) {
+        setState(
+          () => _error = '${error.code}: ${error.message ?? 'History failed'}',
+        );
+      }
+    } on Object catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Trip history'),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh history',
+            onPressed: _loading ? null : () => _load(refresh: true),
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: () => _load(refresh: true),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16),
+          children: [
+            if (_error != null)
+              Card(
+                color: Theme.of(context).colorScheme.errorContainer,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(_error!),
+                ),
+              ),
+            if (_loaded && _trips.isEmpty && !_loading)
+              const Card(child: ListTile(title: Text('No recorded trips'))),
+            for (final trip in _trips) _TripCard(trip: trip),
+            if (_loading)
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (_hasMore)
+              OutlinedButton(onPressed: _load, child: const Text('Load more')),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TripCard extends StatelessWidget {
+  const _TripCard({required this.trip});
+
+  final TripHistoryEntry trip;
+
+  @override
+  Widget build(BuildContext context) {
+    final started = DateTime.fromMillisecondsSinceEpoch(trip.startedUtcMs)
+        .toLocal()
+        .toString()
+        .substring(0, 16);
+    final duration = trip.durationMs == null
+        ? 'Not available'
+        : _formatDuration(Duration(milliseconds: trip.durationMs!));
+    return Card(
+      child: ListTile(
+        title: Text('$started · ${trip.state}'),
+        subtitle: Text(
+          'Duration: $duration\n'
+          'Samples received: ${trip.acceptedSamples} · saved: ${trip.savedSamples} · '
+          'dropped: ${trip.droppedSamples}'
+          '${trip.error == null ? '' : '\nError: ${trip.error}'}',
+        ),
+        isThreeLine: true,
+      ),
+    );
+  }
+
+  String _formatDuration(Duration duration) {
+    final hours = duration.inHours;
+    final minutes = (duration.inMinutes % 60).toString().padLeft(2, '0');
+    final seconds = (duration.inSeconds % 60).toString().padLeft(2, '0');
+    return '$hours:$minutes:$seconds';
+  }
+}

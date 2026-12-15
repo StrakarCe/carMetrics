@@ -17,6 +17,17 @@ data class TripRow(
     val error: String?,
 )
 
+data class TripHistoryRow(
+    val id: String,
+    val state: String,
+    val startedUtcMs: Long,
+    val durationMs: Long?,
+    val acceptedSamples: Long,
+    val savedSamples: Long,
+    val droppedSamples: Long,
+    val error: String?,
+)
+
 data class RawSample(
     val sensorKey: String,
     val elapsedNs: Long,
@@ -309,6 +320,61 @@ class TripDatabase(context: Context) :
         ).use { cursor ->
             if (!cursor.moveToFirst()) return null
             return cursor.toTripRow()
+        }
+    }
+
+    fun tripHistory(
+        beforeStartedUtcMs: Long?,
+        beforeId: String?,
+        limit: Int,
+    ): List<TripHistoryRow> {
+        require(limit in 1..101)
+        require((beforeStartedUtcMs == null) == (beforeId == null))
+        val selection = if (beforeId == null) {
+            null
+        } else {
+            "(started_utc_ms < ? OR (started_utc_ms = ? AND id < ?))"
+        }
+        val arguments = if (beforeId == null) {
+            null
+        } else {
+            arrayOf(beforeStartedUtcMs.toString(), beforeStartedUtcMs.toString(), beforeId)
+        }
+        readableDatabase.query(
+            "trips",
+            arrayOf(
+                "id", "state", "started_utc_ms", "started_elapsed_ns", "ended_elapsed_ns",
+                "accepted_samples", "saved_samples", "dropped_samples", "error",
+            ),
+            selection,
+            arguments,
+            null,
+            null,
+            "started_utc_ms DESC, id DESC",
+            limit.toString(),
+        ).use { cursor ->
+            val rows = mutableListOf<TripHistoryRow>()
+            while (cursor.moveToNext()) {
+                val startNs = cursor.getLong(3)
+                val endNs = if (cursor.isNull(4)) null else cursor.getLong(4)
+                rows.add(
+                    TripHistoryRow(
+                        id = cursor.getString(0),
+                        state = cursor.getString(1),
+                        startedUtcMs = cursor.getLong(2),
+                        durationMs = if (endNs != null && endNs >= startNs) {
+                            (endNs - startNs) / 1_000_000L
+                        } else {
+                            null
+                        },
+                        acceptedSamples = cursor.getLong(5),
+                        savedSamples = cursor.getLong(6),
+                        droppedSamples = cursor.getLong(7),
+                        error = if (cursor.isNull(8)) null else cursor.getString(8),
+                    ),
+                )
+            }
+            return rows
         }
     }
 

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'telemetry_bridge.dart';
+import 'trip_history_page.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -157,6 +158,15 @@ class _RecordingPageState extends State<RecordingPage> {
       appBar: AppBar(
         title: const Text('ROADTRACK'),
         actions: [
+          IconButton(
+            tooltip: 'Trip history',
+            onPressed: () {
+              unawaited(Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const TripHistoryScreen()),
+              ));
+            },
+            icon: const Icon(Icons.history),
+          ),
           IconButton(
             tooltip: 'Refresh diagnostics',
             onPressed: _loading ? null : _refresh,

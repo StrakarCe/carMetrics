@@ -78,7 +78,8 @@ CREATE TABLE raw_measurements (
   value_1 REAL,
   value_2 REAL,
   value_3 REAL,
-  value_4 REAL
+  value_4 REAL,
+  values_blob BLOB
 );
 CREATE INDEX raw_measurements_trip_time
   ON raw_measurements(trip_id, elapsed_ns, id);

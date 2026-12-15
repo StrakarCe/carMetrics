@@ -109,6 +109,58 @@ class RecordingSnapshot {
   }
 }
 
+class TripHistoryEntry {
+  const TripHistoryEntry({
+    required this.id,
+    required this.state,
+    required this.startedUtcMs,
+    required this.durationMs,
+    required this.acceptedSamples,
+    required this.savedSamples,
+    required this.droppedSamples,
+    required this.error,
+  });
+
+  final String id;
+  final String state;
+  final int startedUtcMs;
+  final int? durationMs;
+  final int acceptedSamples;
+  final int savedSamples;
+  final int droppedSamples;
+  final String? error;
+
+  factory TripHistoryEntry.fromMap(Map<Object?, Object?> map) {
+    return TripHistoryEntry(
+      id: map['id']! as String,
+      state: map['state']! as String,
+      startedUtcMs: map['startedUtcMs']! as int,
+      durationMs: map['durationMs'] as int?,
+      acceptedSamples: map['acceptedSamples']! as int,
+      savedSamples: map['savedSamples']! as int,
+      droppedSamples: map['droppedSamples']! as int,
+      error: map['error'] as String?,
+    );
+  }
+}
+
+class TripHistoryPage {
+  const TripHistoryPage({required this.trips, required this.hasMore});
+
+  final List<TripHistoryEntry> trips;
+  final bool hasMore;
+
+  factory TripHistoryPage.fromMap(Map<Object?, Object?> map) {
+    final trips = map['trips']! as List<Object?>;
+    return TripHistoryPage(
+      trips: trips
+          .map((trip) => TripHistoryEntry.fromMap(trip! as Map<Object?, Object?>))
+          .toList(growable: false),
+      hasMore: map['hasMore']! as bool,
+    );
+  }
+}
+
 class TelemetryBridge {
   static const _methods = MethodChannel('roadtrack/control/v1');
   static const _events = EventChannel('roadtrack/events/v1');
@@ -138,6 +190,22 @@ class TelemetryBridge {
       throw StateError('The native recording state is unavailable.');
     }
     return RecordingSnapshot.fromMap(result);
+  }
+
+  Future<TripHistoryPage> getTripHistory({TripHistoryEntry? before}) async {
+    final result = await _methods.invokeMapMethod<Object?, Object?>(
+      'getTripHistory',
+      before == null
+          ? null
+          : <String, Object>{
+              'beforeStartedUtcMs': before.startedUtcMs,
+              'beforeId': before.id,
+            },
+    );
+    if (result == null) {
+      throw StateError('The native trip history is unavailable.');
+    }
+    return TripHistoryPage.fromMap(result);
   }
 
   Future<String> startTrip() async {
