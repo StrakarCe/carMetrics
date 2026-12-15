@@ -22,6 +22,7 @@
 - Added local vehicle profile creation, editing, deletion and trip selection, with a forward SQLite migration and historical name/type snapshots.
 - Added streaming GPX export through Android's document picker, including gap segmentation and skipped-point reporting.
 - Added streaming CSV export of stored trip, sensor, raw vector and GPS fields, including explicit nulls and exact vector bytes.
+- Added streaming JSON export and ZIP archives with JSON, GPX, a manifest and SHA-256 integrity hashes.
 - Fixed the previous GitHub Actions analyzer failure with a narrowly scoped Flutter Material import deprecation suppression, pending migration to the replacement library.
 
 ## In progress
@@ -36,7 +37,6 @@
 - Mount profiles and calibration integration.
 - Additional GNSS statistics, synchronized analysis, and motorcycle lean/confidence estimation.
 - Flutter live-trip details, summaries and analysis screens.
-- JSON/native archive exports.
 - Automated and physical-device validation.
 
 ## Known blockers and limitations

@@ -183,7 +183,9 @@ class TripHistoryPage {
     final trips = map['trips']! as List<Object?>;
     return TripHistoryPage(
       trips: trips
-          .map((trip) => TripHistoryEntry.fromMap(trip! as Map<Object?, Object?>))
+          .map(
+            (trip) => TripHistoryEntry.fromMap(trip! as Map<Object?, Object?>),
+          )
           .toList(growable: false),
       hasMore: map['hasMore']! as bool,
     );
@@ -240,17 +242,41 @@ class GpxExportResult {
   }
 }
 
-class CsvExportResult {
-  const CsvExportResult({required this.cancelled, this.writtenRows});
+class RecordExportResult {
+  const RecordExportResult({required this.cancelled, this.writtenRows});
 
   final bool cancelled;
   final int? writtenRows;
 
-  factory CsvExportResult.fromMap(Map<Object?, Object?> map) {
+  factory RecordExportResult.fromMap(Map<Object?, Object?> map) {
     final cancelled = map['cancelled']! as bool;
-    return CsvExportResult(
+    return RecordExportResult(
       cancelled: cancelled,
       writtenRows: cancelled ? null : map['writtenRows']! as int,
+    );
+  }
+}
+
+class ArchiveExportResult {
+  const ArchiveExportResult({
+    required this.cancelled,
+    this.writtenRows,
+    this.writtenPoints,
+    this.skippedPoints,
+  });
+
+  final bool cancelled;
+  final int? writtenRows;
+  final int? writtenPoints;
+  final int? skippedPoints;
+
+  factory ArchiveExportResult.fromMap(Map<Object?, Object?> map) {
+    final cancelled = map['cancelled']! as bool;
+    return ArchiveExportResult(
+      cancelled: cancelled,
+      writtenRows: cancelled ? null : map['writtenRows']! as int,
+      writtenPoints: cancelled ? null : map['writtenPoints']! as int,
+      skippedPoints: cancelled ? null : map['skippedPoints']! as int,
     );
   }
 }
@@ -262,7 +288,9 @@ class TelemetryBridge {
   Stream<RecordingSnapshot> get recordingEvents => _events
       .receiveBroadcastStream()
       .where((event) => event is Map<Object?, Object?>)
-      .map((event) => RecordingSnapshot.fromMap(event as Map<Object?, Object?>));
+      .map(
+        (event) => RecordingSnapshot.fromMap(event as Map<Object?, Object?>),
+      );
 
   Future<List<SensorCapability>> getCapabilities() async {
     final result = await _methods.invokeListMethod<Object?>('getCapabilities');
@@ -324,7 +352,7 @@ class TelemetryBridge {
     return GpxExportResult.fromMap(result);
   }
 
-  Future<CsvExportResult> exportCsv(String tripId) async {
+  Future<RecordExportResult> exportCsv(String tripId) async {
     final result = await _methods.invokeMapMethod<Object?, Object?>(
       'exportCsv',
       <String, Object>{'tripId': tripId},
@@ -332,7 +360,29 @@ class TelemetryBridge {
     if (result == null) {
       throw StateError('The native CSV export result is unavailable.');
     }
-    return CsvExportResult.fromMap(result);
+    return RecordExportResult.fromMap(result);
+  }
+
+  Future<RecordExportResult> exportJson(String tripId) async {
+    final result = await _methods.invokeMapMethod<Object?, Object?>(
+      'exportJson',
+      <String, Object>{'tripId': tripId},
+    );
+    if (result == null) {
+      throw StateError('The native JSON export result is unavailable.');
+    }
+    return RecordExportResult.fromMap(result);
+  }
+
+  Future<ArchiveExportResult> exportArchive(String tripId) async {
+    final result = await _methods.invokeMapMethod<Object?, Object?>(
+      'exportArchive',
+      <String, Object>{'tripId': tripId},
+    );
+    if (result == null) {
+      throw StateError('The native archive export result is unavailable.');
+    }
+    return ArchiveExportResult.fromMap(result);
   }
 
   Future<List<VehicleProfile>> listVehicles() async {
@@ -350,11 +400,10 @@ class TelemetryBridge {
     required String name,
     required String kind,
   }) async {
-    final savedId = await _methods.invokeMethod<String>('saveVehicle', <String, Object>{
-      if (id != null) 'id': id,
-      'name': name,
-      'kind': kind,
-    });
+    final savedId = await _methods.invokeMethod<String>(
+      'saveVehicle',
+      <String, Object>{if (id != null) 'id': id, 'name': name, 'kind': kind},
+    );
     if (savedId == null || savedId.isEmpty) {
       throw StateError('Native storage did not return a vehicle identifier.');
     }
@@ -362,7 +411,9 @@ class TelemetryBridge {
   }
 
   Future<void> deleteVehicle(String id) async {
-    await _methods.invokeMethod<void>('deleteVehicle', <String, Object>{'id': id});
+    await _methods.invokeMethod<void>('deleteVehicle', <String, Object>{
+      'id': id,
+    });
   }
 
   Future<String> startTrip({String? vehicleId}) async {

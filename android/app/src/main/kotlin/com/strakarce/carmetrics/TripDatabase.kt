@@ -12,10 +12,15 @@ import com.strakarce.carmetrics.core.GpxExportResult
 import com.strakarce.carmetrics.core.GpxPoint
 import com.strakarce.carmetrics.core.GpxWriter
 import com.strakarce.carmetrics.core.CsvWriter
+import com.strakarce.carmetrics.core.ExportRecords
+import com.strakarce.carmetrics.core.JsonExportWriter
+import com.strakarce.carmetrics.core.ArchiveExportResult
+import com.strakarce.carmetrics.core.ArchiveWriter
 import com.strakarce.carmetrics.core.RawValuesCodec
 import com.strakarce.carmetrics.core.VehicleProfileInput
 import java.util.UUID
 import java.io.Writer
+import java.io.OutputStream
 
 data class TripRow(
     val id: String,
@@ -570,8 +575,11 @@ class TripDatabase(context: Context) :
     fun exportGpx(tripId: String, openWriter: () -> Writer): GpxExportResult {
         val db = readableDatabase
         readExportTrip(db, tripId)
+        return openWriter().use { writer -> writeGpx(db, tripId, writer) }
+    }
 
-        return db.query(
+    private fun writeGpx(db: SQLiteDatabase, tripId: String, writer: Writer): GpxExportResult =
+        db.query(
             "gps_measurements",
             arrayOf("elapsed_ns", "utc_ms", "latitude", "longitude", "altitude_m"),
             "trip_id = ?",
@@ -593,15 +601,35 @@ class TripDatabase(context: Context) :
                     )
                 }
             }
-            openWriter().use { writer -> GpxWriter.write(writer, points) }
+            GpxWriter.write(writer, points)
         }
+
+    fun exportCsv(tripId: String, openWriter: () -> Writer): Long =
+        exportRecords(tripId) { records ->
+            openWriter().use { writer -> CsvWriter.write(writer, records) }
+        }
+
+    fun exportJson(tripId: String, openWriter: () -> Writer): Long =
+        exportRecords(tripId) { records ->
+            openWriter().use { writer -> JsonExportWriter.write(writer, records) }
+        }
+
+    fun exportArchive(tripId: String, openStream: () -> OutputStream): ArchiveExportResult {
+        val db = readableDatabase
+        readExportTrip(db, tripId)
+        return ArchiveWriter.write(
+            openStream(),
+            writeJson = { writer ->
+                exportRecords(tripId) { records -> JsonExportWriter.write(writer, records) }
+            },
+            writeGpx = { writer -> writeGpx(db, tripId, writer) },
+        )
     }
 
-    fun exportCsv(tripId: String, openWriter: () -> Writer): Long {
+    private fun exportRecords(tripId: String, consume: (ExportRecords) -> Long): Long {
         val db = readableDatabase
         val trip = readExportTrip(db, tripId)
-        return openWriter().use { writer ->
-            CsvWriter.write(writer) { emit ->
+        return consume { emit ->
                 emit(trip)
                 db.rawQuery(
                     """
@@ -673,7 +701,6 @@ class TripDatabase(context: Context) :
                                 "bearing_accuracy_deg" to cursor.doubleText(11), "provider" to cursor.getString(12),
                             ),
                         )
-                    }
                 }
             }
         }

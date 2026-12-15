@@ -46,6 +46,8 @@ class MainActivity : FlutterActivity() {
                 "getGnssSummary" -> getGnssSummary(call.argument<String>("tripId"), result)
                 "exportGpx" -> requestExport(call.argument<String>("tripId"), ExportFormat.GPX, result)
                 "exportCsv" -> requestExport(call.argument<String>("tripId"), ExportFormat.CSV, result)
+                "exportJson" -> requestExport(call.argument<String>("tripId"), ExportFormat.JSON, result)
+                "exportArchive" -> requestExport(call.argument<String>("tripId"), ExportFormat.ARCHIVE, result)
                 "listVehicles" -> listVehicles(result)
                 "saveVehicle" -> saveVehicle(
                     call.argument<String>("id"),
@@ -118,11 +120,12 @@ class MainActivity : FlutterActivity() {
         worker.execute {
             val database = TripDatabase(applicationContext)
             try {
-                val openWriter = {
+                val openStream = {
                     val stream = contentResolver.openOutputStream(destination, "wt")
                         ?: throw IOException("The document provider did not open the selected file.")
-                    OutputStreamWriter(stream.buffered(), Charsets.UTF_8)
+                    stream.buffered()
                 }
+                val openWriter = { OutputStreamWriter(openStream(), Charsets.UTF_8) }
                 val outcome: Map<String, Any> = when (pending.format) {
                     ExportFormat.GPX -> {
                         val exported = database.exportGpx(pending.tripId, openWriter)
@@ -136,6 +139,19 @@ class MainActivity : FlutterActivity() {
                         "cancelled" to false,
                         "writtenRows" to database.exportCsv(pending.tripId, openWriter),
                     )
+                    ExportFormat.JSON -> mapOf(
+                        "cancelled" to false,
+                        "writtenRows" to database.exportJson(pending.tripId, openWriter),
+                    )
+                    ExportFormat.ARCHIVE -> {
+                        val exported = database.exportArchive(pending.tripId, openStream)
+                        mapOf(
+                            "cancelled" to false,
+                            "writtenRows" to exported.writtenRows,
+                            "writtenPoints" to exported.writtenPoints,
+                            "skippedPoints" to exported.skippedPoints,
+                        )
+                    }
                 }
                 runOnUiThread { pending.result.success(outcome) }
             } catch (error: TripNotFoundException) {
@@ -214,6 +230,8 @@ class MainActivity : FlutterActivity() {
     private enum class ExportFormat(val mimeType: String, val extension: String) {
         GPX("application/gpx+xml", "gpx"),
         CSV("text/csv", "csv"),
+        JSON("application/json", "json"),
+        ARCHIVE("application/zip", "zip"),
     }
 
     private data class PendingExport(

@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 
 import 'telemetry_bridge.dart';
 
+enum _ExportFormat { gpx, csv, json, zip }
+
 class TripGnssScreen extends StatefulWidget {
   const TripGnssScreen({super.key, required this.trip});
 
@@ -28,61 +30,53 @@ class _TripGnssScreenState extends State<TripGnssScreen> {
     setState(() => _summary = _bridge.getGnssSummary(widget.trip.id));
   }
 
-  Future<void> _exportGpx() async {
+  Future<void> _export(_ExportFormat format) async {
     setState(() => _exporting = true);
     try {
-      final result = await _bridge.exportGpx(widget.trip.id);
-      if (!mounted || result.cancelled) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'GPX saved: ${result.writtenPoints} points; '
-            '${result.skippedPoints} invalid points skipped.',
-          ),
-        ),
-      );
+      final String message;
+      switch (format) {
+        case _ExportFormat.gpx:
+          final result = await _bridge.exportGpx(widget.trip.id);
+          if (result.cancelled) return;
+          message =
+              'GPX saved: ${result.writtenPoints} points; '
+              '${result.skippedPoints} invalid points skipped.';
+        case _ExportFormat.csv:
+        case _ExportFormat.json:
+          final result = format == _ExportFormat.csv
+              ? await _bridge.exportCsv(widget.trip.id)
+              : await _bridge.exportJson(widget.trip.id);
+          if (result.cancelled) return;
+          message =
+              '${format.name.toUpperCase()} saved: ${result.writtenRows} rows.';
+        case _ExportFormat.zip:
+          final result = await _bridge.exportArchive(widget.trip.id);
+          if (result.cancelled) return;
+          message =
+              'ZIP saved: ${result.writtenRows} rows, '
+              '${result.writtenPoints} points; '
+              '${result.skippedPoints} invalid points skipped.';
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
     } on PlatformException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              '${error.code}: ${error.message ?? 'GPX export failed'}',
+              '${error.code}: ${error.message ?? '${format.name.toUpperCase()} export failed'}',
             ),
           ),
         );
       }
     } on Object catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('GPX export failed: $error')));
-      }
-    } finally {
-      if (mounted) setState(() => _exporting = false);
-    }
-  }
-
-  Future<void> _exportCsv() async {
-    setState(() => _exporting = true);
-    try {
-      final result = await _bridge.exportCsv(widget.trip.id);
-      if (!mounted || result.cancelled) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('CSV saved: ${result.writtenRows} rows.')),
-      );
-    } on PlatformException catch (error) {
-      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              '${error.code}: ${error.message ?? 'CSV export failed'}',
-            ),
+            content: Text('${format.name.toUpperCase()} export failed: $error'),
           ),
         );
-      }
-    } on Object catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('CSV export failed: $error')));
       }
     } finally {
       if (mounted) setState(() => _exporting = false);
@@ -95,19 +89,18 @@ class _TripGnssScreenState extends State<TripGnssScreen> {
       appBar: AppBar(
         title: const Text('GNSS summary'),
         actions: [
-          IconButton(
-            tooltip: 'Export GPX',
-            onPressed: _exporting || widget.trip.state == 'recording'
-                ? null
-                : _exportGpx,
+          PopupMenuButton<_ExportFormat>(
+            tooltip: 'Export',
+            enabled: !_exporting && widget.trip.state != 'recording',
             icon: const Icon(Icons.file_download_outlined),
-          ),
-          IconButton(
-            tooltip: 'Export CSV',
-            onPressed: _exporting || widget.trip.state == 'recording'
-                ? null
-                : _exportCsv,
-            icon: const Icon(Icons.table_view_outlined),
+            onSelected: _export,
+            itemBuilder: (context) => [
+              for (final format in _ExportFormat.values)
+                PopupMenuItem(
+                  value: format,
+                  child: Text('Export ${format.name.toUpperCase()}'),
+                ),
+            ],
           ),
           IconButton(
             tooltip: 'Refresh GNSS summary',

@@ -113,7 +113,7 @@ void main() {
     expect(find.text('0.00 km'), findsNothing);
   });
 
-  testWidgets('exports GPX and reports skipped points', (tester) async {
+  testWidgets('exports GPX, CSV, JSON and ZIP from the menu', (tester) async {
     var csvExported = false;
     messenger.setMockMethodCallHandler(channel, (call) async {
       expect(call.arguments, {'tripId': 'trip-1'});
@@ -124,6 +124,17 @@ void main() {
       if (call.method == 'exportGpx') {
         return <String, Object>{
           'cancelled': false,
+          'writtenPoints': 12,
+          'skippedPoints': 1,
+        };
+      }
+      if (call.method == 'exportJson') {
+        return <String, Object>{'cancelled': false, 'writtenRows': 17};
+      }
+      if (call.method == 'exportArchive') {
+        return <String, Object>{
+          'cancelled': false,
+          'writtenRows': 17,
           'writtenPoints': 12,
           'skippedPoints': 1,
         };
@@ -156,16 +167,39 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Export GPX'));
+    await tester.tap(find.byTooltip('Export'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Export GPX'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(
       find.textContaining('12 points; 1 invalid points skipped'),
       findsOneWidget,
     );
-    await tester.tap(find.byTooltip('Export CSV'));
-    await tester.pump();
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Export'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Export CSV'));
+    await tester.pumpAndSettle();
     expect(csvExported, isTrue);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Export'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Export JSON'));
+    await tester.pumpAndSettle();
+    expect(find.text('JSON saved: 17 rows.'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Export'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Export ZIP'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('ZIP saved: 17 rows, 12 points'),
+      findsOneWidget,
+    );
   });
 
   test('GPX picker cancellation is not treated as an export', () async {
@@ -188,4 +222,22 @@ void main() {
     expect(result.cancelled, isTrue);
     expect(result.writtenRows, isNull);
   });
+
+  test(
+    'JSON and ZIP picker cancellation is not treated as an export',
+    () async {
+      messenger.setMockMethodCallHandler(
+        channel,
+        (_) async => {'cancelled': true},
+      );
+      final json = await TelemetryBridge().exportJson('trip-1');
+      final archive = await TelemetryBridge().exportArchive('trip-1');
+      expect(json.cancelled, isTrue);
+      expect(json.writtenRows, isNull);
+      expect(archive.cancelled, isTrue);
+      expect(archive.writtenRows, isNull);
+      expect(archive.writtenPoints, isNull);
+      expect(archive.skippedPoints, isNull);
+    },
+  );
 }

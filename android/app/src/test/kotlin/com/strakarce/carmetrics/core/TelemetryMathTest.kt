@@ -13,11 +13,97 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.io.StringReader
 import java.io.StringWriter
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.zip.ZipInputStream
 import javax.xml.parsers.DocumentBuilderFactory
 import org.xml.sax.InputSource
 import kotlin.math.PI
 
 class TelemetryMathTest {
+    @Test
+    fun archiveIncludesVerifiableJsonAndGpx() {
+        val output = ByteArrayOutputStream()
+        val result = ArchiveWriter.write(
+            output,
+            writeJson = { writer ->
+                JsonExportWriter.write(writer) { emit ->
+                    emit(mapOf("record_type" to "trip", "trip_id" to "t"))
+                }
+            },
+            writeGpx = { writer ->
+                GpxWriter.write(
+                    writer,
+                    sequenceOf(GpxPoint(0, 1000, 1.0, 2.0, null), GpxPoint(1, 1001, 100.0, 2.0, null)),
+                )
+            },
+        )
+        val entries = mutableMapOf<String, ByteArray>()
+        ZipInputStream(ByteArrayInputStream(output.toByteArray())).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                entries[entry.name] = zip.readBytes()
+                zip.closeEntry()
+            }
+        }
+        assertEquals(ArchiveExportResult(1, 1, 1), result)
+        assertEquals(setOf("trip.json", "track.gpx", "manifest.json"), entries.keys)
+        val manifest = entries.getValue("manifest.json").toString(Charsets.UTF_8)
+        for (name in listOf("trip.json", "track.gpx")) {
+            val digest = MessageDigest.getInstance("SHA-256").digest(entries.getValue(name))
+                .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            assertTrue(manifest.contains("\"$name\":\"$digest\""))
+        }
+        assertTrue(entries.getValue("trip.json").toString(Charsets.UTF_8).contains("\"trip_id\":\"t\""))
+        assertTrue(entries.getValue("track.gpx").toString(Charsets.UTF_8).contains("<trkpt"))
+        assertTrue(manifest.contains("\"writtenPoints\":\"1\""))
+        assertTrue(manifest.contains("\"skippedPoints\":\"1\""))
+    }
+
+    @Test
+    fun archivePropagatesWriteFailures() {
+        assertThrows(IOException::class.java) {
+            ArchiveWriter.write(
+                ByteArrayOutputStream(),
+                writeJson = { throw IOException("write failed") },
+                writeGpx = { GpxExportResult(0, 0) },
+            )
+        }
+    }
+
+    @Test
+    fun jsonExportPreservesIntegerPrecisionNullsAndRawBytes() {
+        val output = StringWriter()
+        val count = JsonExportWriter.write(output) { emit ->
+            emit(
+                mapOf(
+                    "record_type" to "trip",
+                    "trip_id" to "t",
+                    "started_elapsed_ns" to "9007199254740993",
+                    "error" to null,
+                ),
+            )
+            emit(
+                mapOf(
+                    "record_type" to "raw",
+                    "sensor_name" to "A\n\"B\"",
+                    "value_0" to "-1.25",
+                    "value_1" to "Infinity",
+                    "value_2" to null,
+                    "values_le_hex" to "0000803f",
+                ),
+            )
+        }
+        val expected = """{"format":"roadtrack-json-v1","records":[""" +
+            """{"record_type":"trip","trip_id":"t","started_elapsed_ns":"9007199254740993","error":null},""" +
+            """{"record_type":"raw","sensor_name":"A\n\"B\"","value_0":-1.25,"value_1":"Infinity","value_2":null,"values_le_hex":"0000803f"}]}""" +
+            "\n"
+        assertEquals(2L, count)
+        assertEquals(expected, output.toString())
+    }
+
     @Test
     fun csvExportPreservesNullsRawVectorsAndUnsafeText() {
         val output = StringWriter()
