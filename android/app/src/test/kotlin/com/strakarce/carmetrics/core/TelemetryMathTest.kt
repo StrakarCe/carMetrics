@@ -19,6 +19,62 @@ import kotlin.math.PI
 
 class TelemetryMathTest {
     @Test
+    fun csvExportPreservesNullsRawVectorsAndUnsafeText() {
+        val output = StringWriter()
+        val count = CsvWriter.write(output) { emit ->
+            emit(
+                mapOf(
+                    "record_type" to "raw",
+                    "sensor_name" to "=2+2,\n\"quoted\"",
+                    "sensor_vendor" to "",
+                    "value_0" to "-1.0",
+                    "values_le_hex" to "0000803f",
+                ),
+            )
+            emit(mapOf("record_type" to "raw", "value_0" to "1.0", "values_le_hex" to null))
+        }
+
+        val lines = output.toString().split("\r\n")
+        val headers = parseCsvLine(lines[0])
+        val first = headers.zip(parseCsvLine(lines[1])).toMap()
+        val legacy = headers.zip(parseCsvLine(lines[2])).toMap()
+        assertEquals(2L, count)
+        assertEquals("\"=2+2,\\n\\\"quoted\\\"\"", first["sensor_name"])
+        assertEquals("\"\"", first["sensor_vendor"])
+        assertEquals("-1.0", first["value_0"])
+        assertEquals("\"0000803f\"", first["values_le_hex"])
+        assertEquals("\\N", first["value_1"])
+        assertEquals("\\N", legacy["values_le_hex"])
+        assertEquals(headers.size, parseCsvLine(lines[1]).size)
+    }
+
+    private fun parseCsvLine(line: String): List<String> {
+        val fields = mutableListOf<String>()
+        val field = StringBuilder()
+        var index = 0
+        var quoted = false
+        while (index < line.length) {
+            val char = line[index]
+            when {
+                char == '"' && quoted && index + 1 < line.length && line[index + 1] == '"' -> {
+                    field.append('"')
+                    index++
+                }
+                char == '"' -> quoted = !quoted
+                char == ',' && !quoted -> {
+                    fields.add(field.toString())
+                    field.setLength(0)
+                }
+                else -> field.append(char)
+            }
+            index++
+        }
+        assertFalse(quoted)
+        fields.add(field.toString())
+        return fields
+    }
+
+    @Test
     fun gpxExportPreservesGapsAndReportsInvalidPoints() {
         val points = sequenceOf(
             GpxPoint(0, 1_000, 0.00000001, 2.0, null),

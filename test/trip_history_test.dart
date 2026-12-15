@@ -114,8 +114,13 @@ void main() {
   });
 
   testWidgets('exports GPX and reports skipped points', (tester) async {
+    var csvExported = false;
     messenger.setMockMethodCallHandler(channel, (call) async {
       expect(call.arguments, {'tripId': 'trip-1'});
+      if (call.method == 'exportCsv') {
+        csvExported = true;
+        return <String, Object>{'cancelled': false, 'writtenRows': 17};
+      }
       if (call.method == 'exportGpx') {
         return <String, Object>{
           'cancelled': false,
@@ -158,13 +163,29 @@ void main() {
       find.textContaining('12 points; 1 invalid points skipped'),
       findsOneWidget,
     );
+    await tester.tap(find.byTooltip('Export CSV'));
+    await tester.pump();
+    expect(csvExported, isTrue);
   });
 
   test('GPX picker cancellation is not treated as an export', () async {
-    messenger.setMockMethodCallHandler(channel, (_) async => {'cancelled': true});
+    messenger.setMockMethodCallHandler(
+      channel,
+      (_) async => {'cancelled': true},
+    );
     final result = await TelemetryBridge().exportGpx('trip-1');
     expect(result.cancelled, isTrue);
     expect(result.writtenPoints, isNull);
     expect(result.skippedPoints, isNull);
+  });
+
+  test('CSV picker cancellation is not treated as an export', () async {
+    messenger.setMockMethodCallHandler(
+      channel,
+      (_) async => {'cancelled': true},
+    );
+    final result = await TelemetryBridge().exportCsv('trip-1');
+    expect(result.cancelled, isTrue);
+    expect(result.writtenRows, isNull);
   });
 }

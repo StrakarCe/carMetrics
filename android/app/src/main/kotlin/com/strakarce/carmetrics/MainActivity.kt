@@ -23,9 +23,9 @@ import java.util.concurrent.Executors
 class MainActivity : FlutterActivity() {
     private val worker = Executors.newSingleThreadExecutor()
     private var pendingPermissionResult: MethodChannel.Result? = null
-    private var pendingGpxExport: PendingGpxExport? = null
+    private var pendingExport: PendingExport? = null
     private val permissionRequestCode = 7401
-    private val gpxExportRequestCode = 7404
+    private val exportRequestCode = 7404
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -44,7 +44,8 @@ class MainActivity : FlutterActivity() {
                     result,
                 )
                 "getGnssSummary" -> getGnssSummary(call.argument<String>("tripId"), result)
-                "exportGpx" -> requestGpxExport(call.argument<String>("tripId"), result)
+                "exportGpx" -> requestExport(call.argument<String>("tripId"), ExportFormat.GPX, result)
+                "exportCsv" -> requestExport(call.argument<String>("tripId"), ExportFormat.CSV, result)
                 "listVehicles" -> listVehicles(result)
                 "saveVehicle" -> saveVehicle(
                     call.argument<String>("id"),
@@ -88,12 +89,12 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
-        pendingGpxExport?.result?.error(
+        pendingExport?.result?.error(
             "activity_destroyed",
             "The export was interrupted before a destination was selected.",
             null,
         )
-        pendingGpxExport = null
+        pendingExport = null
         TripState.listen(null)
         worker.shutdown()
         super.onDestroy()
@@ -102,9 +103,9 @@ class MainActivity : FlutterActivity() {
     @Deprecated("Android activity result callback")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != gpxExportRequestCode) return
-        val pending = pendingGpxExport ?: return
-        pendingGpxExport = null
+        if (requestCode != exportRequestCode) return
+        val pending = pendingExport ?: return
+        pendingExport = null
         if (resultCode == Activity.RESULT_CANCELED) {
             pending.result.success(mapOf("cancelled" to true))
             return
@@ -117,20 +118,26 @@ class MainActivity : FlutterActivity() {
         worker.execute {
             val database = TripDatabase(applicationContext)
             try {
-                val exported = database.exportGpx(pending.tripId) {
+                val openWriter = {
                     val stream = contentResolver.openOutputStream(destination, "wt")
                         ?: throw IOException("The document provider did not open the selected file.")
                     OutputStreamWriter(stream.buffered(), Charsets.UTF_8)
                 }
-                runOnUiThread {
-                    pending.result.success(
+                val outcome: Map<String, Any> = when (pending.format) {
+                    ExportFormat.GPX -> {
+                        val exported = database.exportGpx(pending.tripId, openWriter)
                         mapOf(
                             "cancelled" to false,
                             "writtenPoints" to exported.writtenPoints,
                             "skippedPoints" to exported.skippedPoints,
-                        ),
+                        )
+                    }
+                    ExportFormat.CSV -> mapOf(
+                        "cancelled" to false,
+                        "writtenRows" to database.exportCsv(pending.tripId, openWriter),
                     )
                 }
+                runOnUiThread { pending.result.success(outcome) }
             } catch (error: TripNotFoundException) {
                 runOnUiThread {
                     pending.result.error("trip_not_found", "${error.message} The selected file was not written.", null)
@@ -178,33 +185,42 @@ class MainActivity : FlutterActivity() {
     }
 
     @Suppress("DEPRECATION")
-    private fun requestGpxExport(tripId: String?, result: MethodChannel.Result) {
+    private fun requestExport(tripId: String?, format: ExportFormat, result: MethodChannel.Result) {
         if (tripId.isNullOrBlank()) {
             result.error("invalid_trip", "A trip identifier is required.", null)
             return
         }
-        if (pendingGpxExport != null) {
+        if (pendingExport != null) {
             result.error("export_in_progress", "Choose a destination for the current export first.", null)
             return
         }
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            type = "application/gpx+xml"
-            putExtra(Intent.EXTRA_TITLE, "roadtrack-$tripId.gpx")
+            type = format.mimeType
+            putExtra(Intent.EXTRA_TITLE, "roadtrack-$tripId.${format.extension}")
         }
-        pendingGpxExport = PendingGpxExport(tripId, result)
+        pendingExport = PendingExport(tripId, format, result)
         try {
-            startActivityForResult(intent, gpxExportRequestCode)
+            startActivityForResult(intent, exportRequestCode)
         } catch (error: ActivityNotFoundException) {
-            pendingGpxExport = null
+            pendingExport = null
             result.error("document_picker_unavailable", "No document picker is available.", null)
         } catch (error: SecurityException) {
-            pendingGpxExport = null
+            pendingExport = null
             result.error("export_denied", error.message, null)
         }
     }
 
-    private data class PendingGpxExport(val tripId: String, val result: MethodChannel.Result)
+    private enum class ExportFormat(val mimeType: String, val extension: String) {
+        GPX("application/gpx+xml", "gpx"),
+        CSV("text/csv", "csv"),
+    }
+
+    private data class PendingExport(
+        val tripId: String,
+        val format: ExportFormat,
+        val result: MethodChannel.Result,
+    )
 
     private fun getSensorCapabilities(): List<Map<String, Any>> {
         val manager = getSystemService(SENSOR_SERVICE) as SensorManager

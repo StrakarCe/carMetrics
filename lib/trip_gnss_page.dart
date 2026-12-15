@@ -61,6 +61,34 @@ class _TripGnssScreenState extends State<TripGnssScreen> {
     }
   }
 
+  Future<void> _exportCsv() async {
+    setState(() => _exporting = true);
+    try {
+      final result = await _bridge.exportCsv(widget.trip.id);
+      if (!mounted || result.cancelled) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('CSV saved: ${result.writtenRows} rows.')),
+      );
+    } on PlatformException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '${error.code}: ${error.message ?? 'CSV export failed'}',
+            ),
+          ),
+        );
+      }
+    } on Object catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('CSV export failed: $error')));
+      }
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -73,6 +101,13 @@ class _TripGnssScreenState extends State<TripGnssScreen> {
                 ? null
                 : _exportGpx,
             icon: const Icon(Icons.file_download_outlined),
+          ),
+          IconButton(
+            tooltip: 'Export CSV',
+            onPressed: _exporting || widget.trip.state == 'recording'
+                ? null
+                : _exportCsv,
+            icon: const Icon(Icons.table_view_outlined),
           ),
           IconButton(
             tooltip: 'Refresh GNSS summary',

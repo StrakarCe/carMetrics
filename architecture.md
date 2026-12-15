@@ -38,6 +38,7 @@ Initial methods:
 | `getTripHistory` | optional previous start timestamp and trip id | up to 30 stored trips, ordered newest first, and a `hasMore` flag |
 | `getGnssSummary` | trip id | estimated distance, provider maximum speed and GNSS quality counters computed from stored fixes |
 | `exportGpx` | non-recording trip id | Android document picker followed by exported/skipped point counts, cancellation, or explicit error |
+| `exportCsv` | non-recording trip id | Android document picker followed by exported row count, cancellation, or explicit error |
 | `startTrip` | optional vehicle id | started trip id or explicit permission/storage/service error |
 | `listVehicles`, `saveVehicle`, `deleteVehicle` | vehicle details or id | local vehicle profiles or explicit validation/storage error |
 | `stopTrip` | trip id | final counters and completion state |
@@ -49,6 +50,8 @@ Events include `tripState`, `samplingRates`, `recordingCounters`, `gpsState`, an
 The current history implementation uses `getTripHistory` with a `(startedUtcMs, id)` cursor. The displayed duration is derived from monotonic start/end times when both are available; an interrupted trip without an end time has no inferred duration. Existing history counters are the last persisted counters, not live samples.
 
 GPX export streams saved GPS positions without loading the complete track into memory. Invalid coordinates are counted and skipped; timestamp reversals, invalid positions and gaps over 15 seconds split track segments. GPX contains no IMU samples. Active trips cannot be exported.
+
+CSV export streams a trip row followed by referenced sensor metadata, raw sensor and GPS rows. Nulls use `\N`, text columns contain JSON string literals, and `values_le_hex` preserves the exact stored raw vector. A null vector on pre-v2 rows does not imply the original vector was empty. These exports do not include calculated or calibrated streams.
 
 ## Time and data integrity
 

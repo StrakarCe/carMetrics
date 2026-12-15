@@ -240,6 +240,21 @@ class GpxExportResult {
   }
 }
 
+class CsvExportResult {
+  const CsvExportResult({required this.cancelled, this.writtenRows});
+
+  final bool cancelled;
+  final int? writtenRows;
+
+  factory CsvExportResult.fromMap(Map<Object?, Object?> map) {
+    final cancelled = map['cancelled']! as bool;
+    return CsvExportResult(
+      cancelled: cancelled,
+      writtenRows: cancelled ? null : map['writtenRows']! as int,
+    );
+  }
+}
+
 class TelemetryBridge {
   static const _methods = MethodChannel('roadtrack/control/v1');
   static const _events = EventChannel('roadtrack/events/v1');
@@ -307,6 +322,17 @@ class TelemetryBridge {
       throw StateError('The native GPX export result is unavailable.');
     }
     return GpxExportResult.fromMap(result);
+  }
+
+  Future<CsvExportResult> exportCsv(String tripId) async {
+    final result = await _methods.invokeMapMethod<Object?, Object?>(
+      'exportCsv',
+      <String, Object>{'tripId': tripId},
+    );
+    if (result == null) {
+      throw StateError('The native CSV export result is unavailable.');
+    }
+    return CsvExportResult.fromMap(result);
   }
 
   Future<List<VehicleProfile>> listVehicles() async {

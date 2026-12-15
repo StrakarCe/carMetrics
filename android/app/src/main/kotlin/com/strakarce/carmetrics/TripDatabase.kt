@@ -11,6 +11,7 @@ import com.strakarce.carmetrics.core.GnssSummary
 import com.strakarce.carmetrics.core.GpxExportResult
 import com.strakarce.carmetrics.core.GpxPoint
 import com.strakarce.carmetrics.core.GpxWriter
+import com.strakarce.carmetrics.core.CsvWriter
 import com.strakarce.carmetrics.core.RawValuesCodec
 import com.strakarce.carmetrics.core.VehicleProfileInput
 import java.util.UUID
@@ -568,20 +569,7 @@ class TripDatabase(context: Context) :
 
     fun exportGpx(tripId: String, openWriter: () -> Writer): GpxExportResult {
         val db = readableDatabase
-        val state = db.query(
-            "trips",
-            arrayOf("state"),
-            "id = ?",
-            arrayOf(tripId),
-            null,
-            null,
-            null,
-            "1",
-        ).use { cursor ->
-            if (!cursor.moveToFirst()) throw TripNotFoundException()
-            cursor.getString(0)
-        }
-        if (state == "recording") throw TripStillRecordingException()
+        readExportTrip(db, tripId)
 
         return db.query(
             "gps_measurements",
@@ -606,6 +594,134 @@ class TripDatabase(context: Context) :
                 }
             }
             openWriter().use { writer -> GpxWriter.write(writer, points) }
+        }
+    }
+
+    fun exportCsv(tripId: String, openWriter: () -> Writer): Long {
+        val db = readableDatabase
+        val trip = readExportTrip(db, tripId)
+        return openWriter().use { writer ->
+            CsvWriter.write(writer) { emit ->
+                emit(trip)
+                db.rawQuery(
+                    """
+                    SELECT DISTINCT s.sensor_key, s.android_type, s.name, s.vendor, s.version,
+                      s.resolution, s.max_range, s.power_ma, s.min_delay_us, s.max_delay_us,
+                      s.reporting_mode, s.wake_up, s.classification
+                    FROM sensors s JOIN raw_measurements r ON r.sensor_key = s.sensor_key
+                    WHERE r.trip_id = ? ORDER BY s.sensor_key
+                    """.trimIndent(),
+                    arrayOf(tripId),
+                ).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        emit(
+                            mapOf(
+                                "record_type" to "sensor", "trip_id" to tripId,
+                                "sensor_key" to cursor.getString(0), "sensor_type" to cursor.longText(1),
+                                "sensor_name" to cursor.getString(2), "sensor_vendor" to cursor.getString(3),
+                                "sensor_version" to cursor.longText(4), "resolution" to cursor.doubleText(5),
+                                "max_range" to cursor.doubleText(6), "power_ma" to cursor.doubleText(7),
+                                "min_delay_us" to cursor.longText(8), "max_delay_us" to cursor.longText(9),
+                                "reporting_mode" to cursor.longText(10), "wake_up" to cursor.longText(11),
+                                "classification" to cursor.getString(12),
+                            ),
+                        )
+                    }
+                }
+                db.query(
+                    "raw_measurements",
+                    arrayOf(
+                        "id", "sensor_key", "elapsed_ns", "utc_ms", "accuracy",
+                        "value_0", "value_1", "value_2", "value_3", "value_4", "values_blob",
+                    ),
+                    "trip_id = ?", arrayOf(tripId), null, null, "elapsed_ns ASC, id ASC",
+                ).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        emit(
+                            mapOf(
+                                "record_type" to "raw", "trip_id" to tripId,
+                                "measurement_id" to cursor.longText(0), "sensor_key" to cursor.getString(1),
+                                "elapsed_ns" to cursor.longText(2), "utc_ms" to cursor.longText(3),
+                                "accuracy" to cursor.longText(4), "value_0" to cursor.doubleText(5),
+                                "value_1" to cursor.doubleText(6), "value_2" to cursor.doubleText(7),
+                                "value_3" to cursor.doubleText(8), "value_4" to cursor.doubleText(9),
+                                "values_le_hex" to if (cursor.isNull(10)) null else bytesToHex(cursor.getBlob(10)),
+                            ),
+                        )
+                    }
+                }
+                db.query(
+                    "gps_measurements",
+                    arrayOf(
+                        "id", "elapsed_ns", "utc_ms", "latitude", "longitude", "altitude_m",
+                        "speed_mps", "bearing_deg", "horizontal_accuracy_m", "vertical_accuracy_m",
+                        "speed_accuracy_mps", "bearing_accuracy_deg", "provider",
+                    ),
+                    "trip_id = ?", arrayOf(tripId), null, null, "elapsed_ns ASC, id ASC",
+                ).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        emit(
+                            mapOf(
+                                "record_type" to "gps", "trip_id" to tripId,
+                                "measurement_id" to cursor.longText(0), "elapsed_ns" to cursor.longText(1),
+                                "utc_ms" to cursor.longText(2), "latitude" to cursor.doubleText(3),
+                                "longitude" to cursor.doubleText(4), "altitude_m" to cursor.doubleText(5),
+                                "speed_mps" to cursor.doubleText(6), "bearing_deg" to cursor.doubleText(7),
+                                "horizontal_accuracy_m" to cursor.doubleText(8),
+                                "vertical_accuracy_m" to cursor.doubleText(9),
+                                "speed_accuracy_mps" to cursor.doubleText(10),
+                                "bearing_accuracy_deg" to cursor.doubleText(11), "provider" to cursor.getString(12),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun readExportTrip(db: SQLiteDatabase, tripId: String): Map<String, String?> =
+        db.query(
+            "trips",
+            arrayOf(
+                "id", "state", "started_utc_ms", "started_elapsed_ns", "ended_utc_ms",
+                "ended_elapsed_ns", "accepted_samples", "saved_samples", "dropped_samples",
+                "error", "vehicle_id", "vehicle_name", "vehicle_kind",
+            ),
+            "id = ?",
+            arrayOf(tripId),
+            null,
+            null,
+            null,
+            "1",
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) throw TripNotFoundException()
+            if (cursor.getString(1) == "recording") throw TripStillRecordingException()
+            mapOf(
+                "record_type" to "trip", "trip_id" to cursor.getString(0),
+                "trip_state" to cursor.getString(1), "started_utc_ms" to cursor.longText(2),
+                "started_elapsed_ns" to cursor.longText(3), "ended_utc_ms" to cursor.longText(4),
+                "ended_elapsed_ns" to cursor.longText(5), "accepted_samples" to cursor.longText(6),
+                "saved_samples" to cursor.longText(7), "dropped_samples" to cursor.longText(8),
+                "error" to cursor.nullableText(9), "vehicle_id" to cursor.nullableText(10),
+                "vehicle_name" to cursor.nullableText(11), "vehicle_kind" to cursor.nullableText(12),
+            )
+        }
+
+    private fun android.database.Cursor.longText(index: Int): String? =
+        if (isNull(index)) null else getLong(index).toString()
+
+    private fun android.database.Cursor.doubleText(index: Int): String? =
+        if (isNull(index)) null else getDouble(index).toString()
+
+    private fun android.database.Cursor.nullableText(index: Int): String? =
+        if (isNull(index)) null else getString(index)
+
+    private fun bytesToHex(bytes: ByteArray): String = buildString(bytes.size * 2) {
+        val digits = "0123456789abcdef"
+        for (byte in bytes) {
+            val value = byte.toInt() and 0xff
+            append(digits[value ushr 4])
+            append(digits[value and 0x0f])
         }
     }
 
