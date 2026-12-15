@@ -9,14 +9,14 @@ Mount profiles are reusable configuration (vehicle kind, mount location, phone-t
 ## Stationary calibration procedure
 
 1. Require user confirmation that the vehicle is parked and stable.
-2. Collect a bounded window of accelerometer, gyroscope and gravity samples.
+2. Collect a five-second bounded window of accelerometer, gyroscope and gravity samples while the app remains in the foreground. Pair an accelerometer sample only with earlier gravity and gyro samples at most 100 ms old.
 3. Reject the attempt if streams are unavailable, too few samples arrive, or variance exceeds configured limits.
 4. Estimate gyro bias from the stationary-window mean and report residual variance.
 5. Estimate gravity direction and accelerometer offset only to the extent observable while stationary; do not claim independent estimation of all three-axis bias and gravity from an unexcited phone.
-6. Initialize orientation from the selected mount profile and available rotation-vector data.
+6. Store the selected mount profile's explicit orientation with the trip; automatic orientation initialization is not implemented.
 7. Persist the calibration, sample window summary, quality values and algorithm version; allow retry if quality is insufficient.
 
-Thresholds must be tuned with test fixtures and physical devices; they are not yet established. User-facing calibration should report pass/fail and measured stability rather than silently accepting a low-quality result.
+Thresholds must be tuned with test fixtures and physical devices; they are not yet established. The UI reports acceptance or rejection and measured stability. Accepted calibrations are linked to subsequent trips only while the mount orientation revision is unchanged. Stored bias values are not yet applied to measurements.
 
 ## Limitations
 

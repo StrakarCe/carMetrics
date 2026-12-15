@@ -20,9 +20,11 @@ import com.strakarce.carmetrics.core.RawValuesCodec
 import com.strakarce.carmetrics.core.VehicleProfileInput
 import com.strakarce.carmetrics.core.MountProfileInput
 import com.strakarce.carmetrics.core.Quaternion
+import com.strakarce.carmetrics.core.CalibrationResult
 import java.util.UUID
 import java.io.Writer
 import java.io.OutputStream
+import java.io.IOException
 
 data class TripRow(
     val id: String,
@@ -59,12 +61,21 @@ data class MountProfile(
     val vehicleId: String,
     val phoneToVehicle: Quaternion,
     val createdUtcMs: Long,
+    val revision: Long,
+)
+
+data class SavedCalibration(
+    val id: String,
+    val createdUtcMs: Long,
+    val sampleCount: Int,
+    val quality: Double,
 )
 
 class VehicleLimitException : IllegalStateException("At most 100 vehicle profiles are supported.")
 class VehicleInUseException : IllegalStateException("A recording is using this vehicle.")
 class MountLimitException : IllegalStateException("At most 100 mount profiles are supported.")
 class MountInUseException : IllegalStateException("A recording is using this mount.")
+class CalibrationStaleException : IllegalStateException("The mount changed during calibration; retry.")
 class TripNotFoundException : IllegalStateException("The requested trip does not exist.")
 class TripStillRecordingException : IllegalStateException("Stop the trip before exporting it.")
 
@@ -105,6 +116,8 @@ class TripDatabase(context: Context) :
     override fun onCreate(db: SQLiteDatabase) {
         createVehiclesTable(db)
         createMountsTable(db)
+        db.execSQL("ALTER TABLE mount_profiles ADD COLUMN revision INTEGER NOT NULL DEFAULT 1")
+        createCalibrationsTable(db)
         db.execSQL(
             """
             CREATE TABLE trips (
@@ -126,7 +139,8 @@ class TripDatabase(context: Context) :
               mount_qw REAL,
               mount_qx REAL,
               mount_qy REAL,
-              mount_qz REAL
+              mount_qz REAL,
+              calibration_id TEXT REFERENCES calibrations(id) ON DELETE SET NULL
             )
             """.trimIndent(),
         )
@@ -214,6 +228,11 @@ class TripDatabase(context: Context) :
             db.execSQL("ALTER TABLE trips ADD COLUMN mount_qy REAL")
             db.execSQL("ALTER TABLE trips ADD COLUMN mount_qz REAL")
         }
+        if (oldVersion < 5 && newVersion >= 5) {
+            db.execSQL("ALTER TABLE mount_profiles ADD COLUMN revision INTEGER NOT NULL DEFAULT 1")
+            createCalibrationsTable(db)
+            db.execSQL("ALTER TABLE trips ADD COLUMN calibration_id TEXT REFERENCES calibrations(id) ON DELETE SET NULL")
+        }
         if (newVersion > DATABASE_VERSION) {
             throw IllegalStateException("No migration exists to database version $newVersion.")
         }
@@ -227,6 +246,27 @@ class TripDatabase(context: Context) :
               name TEXT NOT NULL,
               kind TEXT NOT NULL CHECK (kind IN ('car', 'motorcycle')),
               created_utc_ms INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+    }
+
+    private fun createCalibrationsTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE calibrations (
+              id TEXT PRIMARY KEY NOT NULL,
+              mount_id TEXT REFERENCES mount_profiles(id) ON DELETE SET NULL,
+              mount_revision INTEGER NOT NULL,
+              created_utc_ms INTEGER NOT NULL,
+              sample_count INTEGER NOT NULL,
+              duration_ns INTEGER NOT NULL,
+              quality REAL NOT NULL,
+              accel_x REAL NOT NULL, accel_y REAL NOT NULL, accel_z REAL NOT NULL,
+              gravity_x REAL NOT NULL, gravity_y REAL NOT NULL, gravity_z REAL NOT NULL,
+              gyro_x REAL NOT NULL, gyro_y REAL NOT NULL, gyro_z REAL NOT NULL,
+              accel_deviation REAL NOT NULL, gyro_deviation REAL NOT NULL,
+              algorithm_version TEXT NOT NULL
             )
             """.trimIndent(),
         )
@@ -278,6 +318,7 @@ class TripDatabase(context: Context) :
                 put("mount_qx", mount.phoneToVehicle.x)
                 put("mount_qy", mount.phoneToVehicle.y)
                 put("mount_qz", mount.phoneToVehicle.z)
+                latestCalibration(mount)?.let { put("calibration_id", it.id) }
             }
         }
 
@@ -378,7 +419,7 @@ class TripDatabase(context: Context) :
     fun mountProfiles(vehicleId: String): List<MountProfile> =
         readableDatabase.query(
             "mount_profiles",
-            arrayOf("id", "name", "vehicle_id", "qw", "qx", "qy", "qz", "created_utc_ms"),
+            arrayOf("id", "name", "vehicle_id", "qw", "qx", "qy", "qz", "created_utc_ms", "revision"),
             "vehicle_id = ?",
             arrayOf(vehicleId),
             null, null, "name COLLATE NOCASE ASC, id ASC",
@@ -417,6 +458,9 @@ class TripDatabase(context: Context) :
                 val existing = mountById(id) ?: throw IllegalArgumentException("The selected mount does not exist.")
                 require(existing.vehicleId == input.vehicleId) { "A mount cannot be moved to another vehicle." }
                 ensureMountNotInUse(db, id)
+                if (existing.phoneToVehicle != input.phoneToVehicle) {
+                    values.put("revision", existing.revision + 1)
+                }
                 check(db.update("mount_profiles", values, "id = ?", arrayOf(id)) == 1)
                 id
             }
@@ -448,12 +492,66 @@ class TripDatabase(context: Context) :
         if (inUse) throw MountInUseException()
     }
 
-    private fun mountById(id: String): MountProfile? =
+    fun mountById(id: String): MountProfile? =
         readableDatabase.query(
             "mount_profiles",
-            arrayOf("id", "name", "vehicle_id", "qw", "qx", "qy", "qz", "created_utc_ms"),
+            arrayOf("id", "name", "vehicle_id", "qw", "qx", "qy", "qz", "created_utc_ms", "revision"),
             "id = ?", arrayOf(id), null, null, null, "1",
         ).use { cursor -> if (cursor.moveToFirst()) cursor.toMountProfile() else null }
+
+    fun latestCalibration(mount: MountProfile): SavedCalibration? =
+        readableDatabase.query(
+            "calibrations", arrayOf("id", "created_utc_ms", "sample_count", "quality"),
+            "mount_id = ? AND mount_revision = ?",
+            arrayOf(mount.id, mount.revision.toString()), null, null,
+            "rowid DESC", "1",
+        ).use { cursor ->
+            if (cursor.moveToFirst()) SavedCalibration(
+                cursor.getString(0), cursor.getLong(1), cursor.getInt(2), cursor.getDouble(3),
+            ) else null
+        }
+
+    fun saveCalibration(
+        mount: MountProfile,
+        result: CalibrationResult,
+        sampleCount: Int,
+        durationNs: Long,
+        utcMs: Long,
+    ): SavedCalibration {
+        require(result.accepted && sampleCount > 1 && durationNs > 0) { "Calibration was not accepted." }
+        val acceleration = requireNotNull(result.accelerationMean)
+        val gravity = requireNotNull(result.gravityMean)
+        val gyro = requireNotNull(result.gyroscopeBias)
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val current = mountById(mount.id)
+            if (current == null || current.revision != mount.revision || current.vehicleId != mount.vehicleId) {
+                throw CalibrationStaleException()
+            }
+            ensureMountNotInUse(db, mount.id)
+            val saved = SavedCalibration(UUID.randomUUID().toString(), utcMs, sampleCount, result.quality)
+            db.insertOrThrow("calibrations", null, ContentValues().apply {
+                put("id", saved.id)
+                put("mount_id", mount.id)
+                put("mount_revision", mount.revision)
+                put("created_utc_ms", saved.createdUtcMs)
+                put("sample_count", sampleCount)
+                put("duration_ns", durationNs)
+                put("quality", result.quality)
+                put("accel_x", acceleration.x); put("accel_y", acceleration.y); put("accel_z", acceleration.z)
+                put("gravity_x", gravity.x); put("gravity_y", gravity.y); put("gravity_z", gravity.z)
+                put("gyro_x", gyro.x); put("gyro_y", gyro.y); put("gyro_z", gyro.z)
+                put("accel_deviation", requireNotNull(result.accelerationDeviation))
+                put("gyro_deviation", requireNotNull(result.gyroscopeDeviation))
+                put("algorithm_version", "stationary-v1")
+            })
+            db.setTransactionSuccessful()
+            return saved
+        } finally {
+            db.endTransaction()
+        }
+    }
 
     fun recordSensor(sensor: Sensor, sensorKey: String) {
         val values = ContentValues().apply {
@@ -852,6 +950,7 @@ class TripDatabase(context: Context) :
                 "ended_elapsed_ns", "accepted_samples", "saved_samples", "dropped_samples",
                 "error", "vehicle_id", "vehicle_name", "vehicle_kind",
                 "mount_id", "mount_name", "mount_qw", "mount_qx", "mount_qy", "mount_qz",
+                "calibration_id",
             ),
             "id = ?",
             arrayOf(tripId),
@@ -873,6 +972,33 @@ class TripDatabase(context: Context) :
                 "mount_id" to cursor.nullableText(13), "mount_name" to cursor.nullableText(14),
                 "mount_qw" to cursor.doubleText(15), "mount_qx" to cursor.doubleText(16),
                 "mount_qy" to cursor.doubleText(17), "mount_qz" to cursor.doubleText(18),
+                "calibration_id" to cursor.nullableText(19),
+            ) + (cursor.nullableText(19)?.let { readCalibrationFields(db, it) } ?: emptyMap())
+        }
+
+    private fun readCalibrationFields(db: SQLiteDatabase, id: String): Map<String, String?> =
+        db.query(
+            "calibrations",
+            arrayOf(
+                "created_utc_ms", "sample_count", "duration_ns", "quality",
+                "accel_x", "accel_y", "accel_z", "gravity_x", "gravity_y", "gravity_z",
+                "gyro_x", "gyro_y", "gyro_z", "accel_deviation", "gyro_deviation", "algorithm_version",
+            ),
+            "id = ?", arrayOf(id), null, null, null, "1",
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) throw IOException("The trip calibration is missing.")
+            mapOf(
+                "calibration_created_utc_ms" to cursor.longText(0),
+                "calibration_sample_count" to cursor.longText(1),
+                "calibration_duration_ns" to cursor.longText(2),
+                "calibration_quality" to cursor.doubleText(3),
+                "calibration_accel_x" to cursor.doubleText(4), "calibration_accel_y" to cursor.doubleText(5),
+                "calibration_accel_z" to cursor.doubleText(6), "calibration_gravity_x" to cursor.doubleText(7),
+                "calibration_gravity_y" to cursor.doubleText(8), "calibration_gravity_z" to cursor.doubleText(9),
+                "calibration_gyro_x" to cursor.doubleText(10), "calibration_gyro_y" to cursor.doubleText(11),
+                "calibration_gyro_z" to cursor.doubleText(12), "calibration_accel_deviation" to cursor.doubleText(13),
+                "calibration_gyro_deviation" to cursor.doubleText(14),
+                "calibration_algorithm" to cursor.getString(15),
             )
         }
 
@@ -945,11 +1071,12 @@ class TripDatabase(context: Context) :
         vehicleId = getString(2),
         phoneToVehicle = Quaternion(getDouble(3), getDouble(4), getDouble(5), getDouble(6)),
         createdUtcMs = getLong(7),
+        revision = getLong(8),
     )
 
     companion object {
         private const val DATABASE_NAME = "roadtrack.db"
-        private const val DATABASE_VERSION = 4
+        private const val DATABASE_VERSION = 5
         private const val MAX_VEHICLES = 100
         private const val MAX_MOUNTS = 100
     }

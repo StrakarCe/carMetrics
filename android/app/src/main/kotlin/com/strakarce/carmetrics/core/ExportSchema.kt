@@ -8,6 +8,11 @@ internal object ExportSchema {
         "ended_utc_ms", "ended_elapsed_ns", "accepted_samples", "saved_samples",
         "dropped_samples", "error", "vehicle_id", "vehicle_name", "vehicle_kind",
         "mount_id", "mount_name", "mount_qw", "mount_qx", "mount_qy", "mount_qz",
+        "calibration_id", "calibration_created_utc_ms", "calibration_sample_count",
+        "calibration_duration_ns", "calibration_quality", "calibration_accel_x", "calibration_accel_y",
+        "calibration_accel_z", "calibration_gravity_x", "calibration_gravity_y", "calibration_gravity_z",
+        "calibration_gyro_x", "calibration_gyro_y", "calibration_gyro_z", "calibration_accel_deviation",
+        "calibration_gyro_deviation", "calibration_algorithm",
         "measurement_id", "elapsed_ns", "utc_ms", "sensor_key", "sensor_type", "sensor_name",
         "sensor_vendor", "sensor_version", "resolution", "max_range", "power_ma", "min_delay_us",
         "max_delay_us", "reporting_mode", "wake_up", "classification", "accuracy",
@@ -17,10 +22,15 @@ internal object ExportSchema {
     )
     val textColumns = setOf(
         "trip_id", "trip_state", "error", "vehicle_id", "vehicle_name", "vehicle_kind", "mount_id", "mount_name",
+        "calibration_id", "calibration_algorithm",
         "sensor_key", "sensor_name", "sensor_vendor", "classification", "values_le_hex", "provider",
     )
     val decimalColumns = setOf(
         "mount_qw", "mount_qx", "mount_qy", "mount_qz",
+        "calibration_quality", "calibration_accel_x", "calibration_accel_y", "calibration_accel_z",
+        "calibration_gravity_x", "calibration_gravity_y", "calibration_gravity_z",
+        "calibration_gyro_x", "calibration_gyro_y", "calibration_gyro_z",
+        "calibration_accel_deviation", "calibration_gyro_deviation",
         "resolution", "max_range", "power_ma", "value_0", "value_1", "value_2", "value_3",
         "value_4", "latitude", "longitude", "altitude_m", "speed_mps", "bearing_deg",
         "horizontal_accuracy_m", "vertical_accuracy_m", "speed_accuracy_mps", "bearing_accuracy_deg",

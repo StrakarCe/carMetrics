@@ -20,7 +20,8 @@
 - Built a debug APK locally with history, GNSS summary, vehicle profiles, GPX and CSV export; Flutter analysis, widget tests and JVM tests passed without an emulator.
 - Added an on-demand GNSS summary with estimated distance, provider speed and explicit quality/gap counters; provisional limits are documented in `algorithms.md`.
 - Added local vehicle profile creation, editing, deletion and trip selection, with a forward SQLite migration and historical name/type snapshots.
-- Added vehicle-specific mount profiles, explicit orientation quaternions, trip selection and historical orientation snapshots with SQLite migration v4. Calibration and calculated vehicle-frame data remain unintegrated.
+- Added vehicle-specific mount profiles, explicit orientation quaternions, trip selection and historical orientation snapshots with SQLite migration v4.
+- Added a bounded foreground stationary calibration, stability rejection, persistence and orientation revision tracking with SQLite migration v5; values are not yet applied to calculated streams.
 - Added streaming GPX export through Android's document picker, including gap segmentation and skipped-point reporting.
 - Added streaming CSV export of stored trip, sensor, raw vector and GPS fields, including explicit nulls and exact vector bytes.
 - Added streaming JSON export and ZIP archives with JSON, GPX, a manifest and SHA-256 integrity hashes.
@@ -29,13 +30,13 @@
 ## In progress
 
 - Static review and validation of the initial prototype; physical-device runtime behavior remains unverified.
-- Integrating the standalone calibration and calculation primitives with vehicle profiles, recording and persistence.
+- Integrating the standalone calculation primitives with recorded data and persisted calibration.
 
 ## Remaining
 
 - Runtime verification of sensor inventory, real observed-frequency diagnostics, and callback registration state.
 - Runtime verification of the foreground service, durable trip capture, batched writes and interruption recovery.
-- Calibration integration.
+- Apply calibration and mount orientation in versioned calculated streams.
 - Additional GNSS statistics, synchronized analysis, and motorcycle lean/confidence estimation.
 - Flutter live-trip details, summaries and analysis screens.
 - Automated and physical-device validation.

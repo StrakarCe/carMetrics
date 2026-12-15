@@ -13,6 +13,7 @@ import android.os.SystemClock
 import android.database.sqlite.SQLiteException
 import com.strakarce.carmetrics.core.VehicleProfileInput
 import com.strakarce.carmetrics.core.MountProfileInput
+import com.strakarce.carmetrics.core.CalibrationEngine
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -25,6 +26,7 @@ class MainActivity : FlutterActivity() {
     private val worker = Executors.newSingleThreadExecutor()
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingExport: PendingExport? = null
+    private var pendingCalibration: PendingCalibration? = null
     private val permissionRequestCode = 7401
     private val exportRequestCode = 7404
 
@@ -66,6 +68,7 @@ class MainActivity : FlutterActivity() {
                     result,
                 )
                 "deleteMount" -> deleteMount(call.argument<String>("id"), result)
+                "calibrateMount" -> calibrateMount(call.argument<String>("id"), result)
                 "startTrip" -> startTrip(call.argument<String>("vehicleId"), call.argument<String>("mountId"), result)
                 "stopTrip" -> stopTrip(call.argument<String>("tripId"), result)
                 else -> result.notImplemented()
@@ -101,6 +104,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        cancelCalibration("Calibration was interrupted because the activity closed.")
         pendingExport?.result?.error(
             "activity_destroyed",
             "The export was interrupted before a destination was selected.",
@@ -110,6 +114,13 @@ class MainActivity : FlutterActivity() {
         TripState.listen(null)
         worker.shutdown()
         super.onDestroy()
+    }
+
+    override fun onPause() {
+        if (pendingCalibration?.collectionComplete != true) {
+            cancelCalibration("Calibration was interrupted because the app left the foreground.")
+        }
+        super.onPause()
     }
 
     @Deprecated("Android activity result callback")
@@ -250,6 +261,18 @@ class MainActivity : FlutterActivity() {
         val result: MethodChannel.Result,
     )
 
+    private class PendingCalibration(val result: MethodChannel.Result) {
+        var collector: StationaryCalibrationCollector? = null
+        var collectionComplete = false
+    }
+
+    private fun cancelCalibration(message: String) {
+        val pending = pendingCalibration ?: return
+        pendingCalibration = null
+        pending.collector?.close()
+        pending.result.error("calibration_interrupted", message, null)
+    }
+
     private fun getSensorCapabilities(): List<Map<String, Any>> {
         val manager = getSystemService(SENSOR_SERVICE) as SensorManager
         return manager.getSensorList(Sensor.TYPE_ALL).map { sensor ->
@@ -356,6 +379,10 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun startTrip(vehicleId: String?, mountId: String?, result: MethodChannel.Result) {
+        if (pendingCalibration != null) {
+            result.error("calibration_in_progress", "Wait for calibration to finish before recording.", null)
+            return
+        }
         if (vehicleId != null && vehicleId.isBlank()) {
             result.error("invalid_vehicle", "Vehicle identifier must not be blank.", null)
             return
@@ -623,6 +650,7 @@ class MainActivity : FlutterActivity() {
             val database = TripDatabase(applicationContext)
             try {
                 val mounts = database.mountProfiles(vehicleId).map { mount ->
+                    val calibration = database.latestCalibration(mount)
                     mapOf(
                         "id" to mount.id,
                         "vehicleId" to mount.vehicleId,
@@ -632,6 +660,9 @@ class MainActivity : FlutterActivity() {
                             mount.phoneToVehicle.y, mount.phoneToVehicle.z,
                         ),
                         "createdUtcMs" to mount.createdUtcMs,
+                        "calibrationQuality" to calibration?.quality,
+                        "calibrationSampleCount" to calibration?.sampleCount,
+                        "calibrationCreatedUtcMs" to calibration?.createdUtcMs,
                     )
                 }
                 runOnUiThread { result.success(mounts) }
@@ -706,6 +737,137 @@ class MainActivity : FlutterActivity() {
                     database.close()
                 }
             }
+        }
+    }
+
+    private fun calibrateMount(id: String?, result: MethodChannel.Result) {
+        if (id.isNullOrBlank()) {
+            result.error("invalid_mount", "Mount identifier is required.", null)
+            return
+        }
+        if (pendingCalibration != null) {
+            result.error("calibration_in_progress", "Calibration is already in progress.", null)
+            return
+        }
+        if (TripRecordingService.isRunning || TripState.isActive) {
+            result.error("trip_already_active", "Stop recording before calibration.", null)
+            return
+        }
+        val pending = PendingCalibration(result)
+        pendingCalibration = pending
+        worker.execute {
+            val database = TripDatabase(applicationContext)
+            try {
+                val mount = database.mountById(id)
+                runOnUiThread {
+                    if (pendingCalibration !== pending) return@runOnUiThread
+                    if (mount == null) {
+                        pendingCalibration = null
+                        pending.result.error("mount_not_found", "Mount profile not found.", null)
+                        return@runOnUiThread
+                    }
+                    if (TripRecordingService.isRunning || TripState.isActive) {
+                        pendingCalibration = null
+                        pending.result.error("trip_already_active", "Stop recording before calibration.", null)
+                        return@runOnUiThread
+                    }
+                    val manager = getSystemService(SENSOR_SERVICE) as SensorManager
+                    val collector = StationaryCalibrationCollector(manager) { samples, error ->
+                        if (pendingCalibration !== pending) return@StationaryCalibrationCollector
+                        pending.collector = null
+                        if (samples == null) {
+                            pendingCalibration = null
+                            pending.result.error("calibration_failed", error, null)
+                        } else {
+                            pending.collectionComplete = true
+                            finishCalibration(pending, mount, samples)
+                        }
+                    }
+                    pending.collector = collector
+                    try {
+                        val error = collector.start()
+                        if (error != null) {
+                            collector.close()
+                            pendingCalibration = null
+                            pending.result.error("calibration_unavailable", error, null)
+                        }
+                    } catch (error: SecurityException) {
+                        collector.close()
+                        pendingCalibration = null
+                        pending.result.error("calibration_denied", error.message, null)
+                    }
+                }
+            } catch (error: SQLiteException) {
+                runOnUiThread {
+                    if (pendingCalibration === pending) {
+                        pendingCalibration = null
+                        pending.result.error("database_error", error.message, null)
+                    }
+                }
+            } finally {
+                database.close()
+            }
+        }
+    }
+
+    private fun finishCalibration(
+        pending: PendingCalibration,
+        mount: MountProfile,
+        samples: List<com.strakarce.carmetrics.core.StationarySample>,
+    ) {
+        worker.execute {
+            val result = CalibrationEngine.calibrate(samples)
+            if (!result.accepted) {
+                runOnUiThread {
+                    if (pendingCalibration === pending) {
+                        pendingCalibration = null
+                        pending.result.success(
+                            mapOf(
+                                "accepted" to false, "reason" to result.reason,
+                                "sampleCount" to samples.size, "quality" to result.quality,
+                                "accelerationDeviation" to result.accelerationDeviation,
+                                "gyroscopeDeviation" to result.gyroscopeDeviation,
+                            ),
+                        )
+                    }
+                }
+                return@execute
+            }
+            val database = TripDatabase(applicationContext)
+            try {
+                val saved = database.saveCalibration(
+                    mount, result, samples.size, samples.last().elapsedNs - samples.first().elapsedNs,
+                    System.currentTimeMillis(),
+                )
+                runOnUiThread {
+                    if (pendingCalibration === pending) {
+                        pendingCalibration = null
+                        pending.result.success(
+                            mapOf(
+                                "accepted" to true, "sampleCount" to saved.sampleCount,
+                                "quality" to saved.quality,
+                                "accelerationDeviation" to result.accelerationDeviation,
+                                "gyroscopeDeviation" to result.gyroscopeDeviation,
+                            ),
+                        )
+                    }
+                }
+            } catch (error: CalibrationStaleException) {
+                runOnUiThread { failCalibration(pending, "calibration_stale", error.message) }
+            } catch (error: MountInUseException) {
+                runOnUiThread { failCalibration(pending, "mount_in_use", error.message) }
+            } catch (error: SQLiteException) {
+                runOnUiThread { failCalibration(pending, "database_error", error.message) }
+            } finally {
+                database.close()
+            }
+        }
+    }
+
+    private fun failCalibration(pending: PendingCalibration, code: String, message: String?) {
+        if (pendingCalibration === pending) {
+            pendingCalibration = null
+            pending.result.error(code, message, null)
         }
     }
 

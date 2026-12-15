@@ -43,6 +43,7 @@ Initial methods:
 | `startTrip` | optional vehicle id and mount id | started trip id or explicit permission/storage/service error; a mount must belong to the chosen vehicle |
 | `listVehicles`, `saveVehicle`, `deleteVehicle` | vehicle details or id | local vehicle profiles or explicit validation/storage error |
 | `listMounts`, `saveMount`, `deleteMount` | vehicle id, mount details or id | vehicle-specific mount profiles or explicit validation/storage error |
+| `calibrateMount` | mount id | five-second stationary sensor calibration, accepted/rejected result or explicit sensor/storage error |
 | `stopTrip` | trip id | final counters and completion state |
 | `getTripSummary` | trip id | stored summary |
 | `getMeasurements` | trip id, stream, cursor, limit | bounded ordered page |

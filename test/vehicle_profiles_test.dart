@@ -163,6 +163,101 @@ void main() {
     expect(find.text('Dashboard'), findsNothing);
   });
 
+  testWidgets('confirms stationary calibration and reports rejection', (
+    tester,
+  ) async {
+    var calibrated = false;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'listMounts':
+          return [
+            <String, Object>{
+              'id': 'm1',
+              'vehicleId': 'v1',
+              'name': 'Dashboard',
+              'quaternion': [1.0, 0.0, 0.0, 0.0],
+              'createdUtcMs': 100,
+            },
+          ];
+        case 'calibrateMount':
+          expect(call.arguments, {'id': 'm1'});
+          calibrated = true;
+          return <String, Object?>{
+            'accepted': false,
+            'reason': 'Acceleration is not stable enough.',
+            'sampleCount': 120,
+            'quality': 0.0,
+            'accelerationDeviation': 1.0,
+            'gyroscopeDeviation': 0.01,
+          };
+        default:
+          throw PlatformException(code: 'unexpected_method');
+      }
+    });
+    await tester.pumpWidget(
+      const MaterialApp(home: MountProfilesScreen(vehicleId: 'v1')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Calibrate Dashboard'));
+    await tester.pumpAndSettle();
+    expect(calibrated, isFalse);
+    expect(find.textContaining('Park safely'), findsOneWidget);
+    await tester.tap(find.text('Start calibration'));
+    await tester.pumpAndSettle();
+    expect(calibrated, isTrue);
+    expect(find.text('Calibration rejected'), findsOneWidget);
+    expect(
+      find.textContaining('Acceleration is not stable enough'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('shows an accepted calibration after it is saved', (
+    tester,
+  ) async {
+    var saved = false;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'listMounts':
+          return [
+            <String, Object?>{
+              'id': 'm1',
+              'vehicleId': 'v1',
+              'name': 'Dashboard',
+              'quaternion': [1.0, 0.0, 0.0, 0.0],
+              'createdUtcMs': 100,
+              'calibrationQuality': saved ? 0.8 : null,
+              'calibrationSampleCount': saved ? 120 : null,
+              'calibrationCreatedUtcMs': saved ? 200 : null,
+            },
+          ];
+        case 'calibrateMount':
+          saved = true;
+          return <String, Object?>{
+            'accepted': true,
+            'sampleCount': 120,
+            'quality': 0.8,
+            'accelerationDeviation': 0.05,
+            'gyroscopeDeviation': 0.002,
+          };
+        default:
+          throw PlatformException(code: 'unexpected_method');
+      }
+    });
+    await tester.pumpWidget(
+      const MaterialApp(home: MountProfilesScreen(vehicleId: 'v1')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Calibrate Dashboard'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start calibration'));
+    await tester.pumpAndSettle();
+    expect(find.text('Calibration saved'), findsOneWidget);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Calibrated: 80% stability'), findsOneWidget);
+  });
+
   testWidgets('records a trip with the selected vehicle and mount', (
     tester,
   ) async {

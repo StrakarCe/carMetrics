@@ -15,7 +15,7 @@ Keep raw acceleration, gravity-corrected acceleration, filtered acceleration and
 ## Initial algorithms
 
 - Coordinate conversion: quaternion rotation with normalized quaternion and tests for identity and 90° axis rotations.
-- Stationary calibration: bounded sample window, monotonic timestamp checks, acceleration/gyro stability checks, plausible gravity and rotation checks, and gyro-bias estimate; thresholds are configurable provisional defaults. The pure engine is not yet connected to the recording UI or persistence.
+- Stationary calibration: five-second foreground sample window, bounded timestamp pairing, acceleration/gyro stability checks, plausible gravity and rotation checks, and gyro-bias estimate; thresholds are provisional. Accepted results are persisted and associated with later trips, but are not yet applied to measurements.
 - Linear acceleration: subtract Android's gravity stream from the raw accelerometer without overwriting either source; transform both into the vehicle frame before calculating G-force.
 - GNSS summary: process stored fixes in monotonic order. A fix needs valid coordinates and horizontal accuracy above 0 and at most 50 m. Break intervals at rejected fixes, timestamp discontinuities, gaps over 15 s, or position jumps implying more than 100 m/s. Sum straight-line displacements only after they exceed the combined reported accuracy of the anchor and current fix. This provisional estimate can under- or overestimate actual distance, especially on curves or with drifting positions.
 - Speed: show the maximum non-negative provider speed up to 100 m/s from valid fixes; missing or out-of-range speeds are not substituted. No provider-speed accuracy correction or derived speed is currently included.

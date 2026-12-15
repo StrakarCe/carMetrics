@@ -180,6 +180,9 @@ class MountProfile {
     required this.name,
     required this.quaternion,
     required this.createdUtcMs,
+    this.calibrationQuality,
+    this.calibrationSampleCount,
+    this.calibrationCreatedUtcMs,
   });
 
   final String id;
@@ -187,6 +190,9 @@ class MountProfile {
   final String name;
   final List<double> quaternion;
   final int createdUtcMs;
+  final double? calibrationQuality;
+  final int? calibrationSampleCount;
+  final int? calibrationCreatedUtcMs;
 
   factory MountProfile.fromMap(Map<Object?, Object?> map) {
     final components = map['quaternion']! as List<Object?>;
@@ -201,8 +207,40 @@ class MountProfile {
           .map((value) => (value! as num).toDouble())
           .toList(growable: false),
       createdUtcMs: map['createdUtcMs']! as int,
+      calibrationQuality: (map['calibrationQuality'] as num?)?.toDouble(),
+      calibrationSampleCount: map['calibrationSampleCount'] as int?,
+      calibrationCreatedUtcMs: map['calibrationCreatedUtcMs'] as int?,
     );
   }
+}
+
+class CalibrationAttempt {
+  const CalibrationAttempt({
+    required this.accepted,
+    required this.sampleCount,
+    required this.quality,
+    this.reason,
+    this.accelerationDeviation,
+    this.gyroscopeDeviation,
+  });
+
+  final bool accepted;
+  final int sampleCount;
+  final double quality;
+  final String? reason;
+  final double? accelerationDeviation;
+  final double? gyroscopeDeviation;
+
+  factory CalibrationAttempt.fromMap(Map<Object?, Object?> map) =>
+      CalibrationAttempt(
+        accepted: map['accepted']! as bool,
+        sampleCount: map['sampleCount']! as int,
+        quality: (map['quality']! as num).toDouble(),
+        reason: map['reason'] as String?,
+        accelerationDeviation: (map['accelerationDeviation'] as num?)
+            ?.toDouble(),
+        gyroscopeDeviation: (map['gyroscopeDeviation'] as num?)?.toDouble(),
+      );
 }
 
 class TripHistoryPage {
@@ -486,6 +524,17 @@ class TelemetryBridge {
     await _methods.invokeMethod<void>('deleteMount', <String, Object>{
       'id': id,
     });
+  }
+
+  Future<CalibrationAttempt> calibrateMount(String id) async {
+    final result = await _methods.invokeMapMethod<Object?, Object?>(
+      'calibrateMount',
+      <String, Object>{'id': id},
+    );
+    if (result == null) {
+      throw StateError('The native calibration result is unavailable.');
+    }
+    return CalibrationAttempt.fromMap(result);
   }
 
   Future<String> startTrip({String? vehicleId, String? mountId}) async {

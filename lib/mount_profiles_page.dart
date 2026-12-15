@@ -24,6 +24,7 @@ class _MountProfilesScreenState extends State<MountProfilesScreen> {
   final _bridge = TelemetryBridge();
   List<MountProfile> _mounts = const [];
   bool _busy = false;
+  bool _calibrating = false;
   String? _error;
 
   @override
@@ -101,60 +102,132 @@ class _MountProfilesScreenState extends State<MountProfilesScreen> {
     });
   }
 
+  Future<void> _calibrate(MountProfile mount) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Stationary calibration'),
+        content: const Text(
+          'Park safely, secure the phone in this mount and keep the vehicle and phone still '
+          'for five seconds. Do not operate the phone while driving.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Start calibration'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    setState(() => _calibrating = true);
+    CalibrationAttempt? attempt;
+    try {
+      await _run(() async {
+        attempt = await _bridge.calibrateMount(mount.id);
+        await _reload();
+      });
+    } finally {
+      if (mounted) setState(() => _calibrating = false);
+    }
+    if (!mounted || attempt == null) return;
+    final result = attempt!;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          result.accepted ? 'Calibration saved' : 'Calibration rejected',
+        ),
+        content: Text(
+          '${result.reason ?? 'Stationary measurements were accepted.'}\n'
+          'Samples: ${result.sampleCount}. Stability quality: ${(result.quality * 100).toStringAsFixed(0)}%.\n'
+          'Acceleration deviation: ${result.accelerationDeviation?.toStringAsFixed(3) ?? 'unavailable'} m/s². '
+          'Gyroscope deviation: ${result.gyroscopeDeviation?.toStringAsFixed(4) ?? 'unavailable'} rad/s.\n'
+          'These provisional values are not certified; vehicle-frame calculations are not yet integrated.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Mount profiles')),
-    floatingActionButton: FloatingActionButton.extended(
-      onPressed: _busy ? null : () => unawaited(_edit(null)),
-      icon: const Icon(Icons.add),
-      label: const Text('Add mount'),
-    ),
-    body: ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        const Text(
-          'Enter a known phone-to-vehicle rotation. Calibration and calculated vehicle-frame '
-          'measurements are not yet integrated; an incorrect rotation gives incorrect results.',
-        ),
-        if (_error != null)
-          Text(
-            _error!,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_busy,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('Mount profiles')),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _busy ? null : () => unawaited(_edit(null)),
+        icon: const Icon(Icons.add),
+        label: const Text('Add mount'),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const Text(
+            'Enter a known phone-to-vehicle rotation. Vehicle-frame measurements are not yet '
+            'calculated; an incorrect rotation gives incorrect results.',
           ),
-        if (_busy) const LinearProgressIndicator(),
-        Card(
-          child: ListTile(
-            title: const Text('No mount selected'),
-            selected: widget.selectedId == null,
-            onTap: _busy ? null : () => Navigator.of(context).pop(''),
-          ),
-        ),
-        for (final mount in _mounts)
+          if (_error != null)
+            Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          if (_busy) const LinearProgressIndicator(),
+          if (_calibrating)
+            const Text('Keep the phone and vehicle still for five seconds.'),
           Card(
             child: ListTile(
-              title: Text(mount.name),
-              subtitle: Text('w, x, y, z: ${mount.quaternion.join(', ')}'),
-              selected: widget.selectedId == mount.id,
-              onTap: _busy ? null : () => Navigator.of(context).pop(mount.id),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    tooltip: 'Edit ${mount.name}',
-                    onPressed: _busy ? null : () => unawaited(_edit(mount)),
-                    icon: const Icon(Icons.edit),
-                  ),
-                  IconButton(
-                    tooltip: 'Delete ${mount.name}',
-                    onPressed: _busy ? null : () => unawaited(_delete(mount)),
-                    icon: const Icon(Icons.delete_outline),
-                  ),
-                ],
-              ),
+              title: const Text('No mount selected'),
+              selected: widget.selectedId == null,
+              onTap: _busy ? null : () => Navigator.of(context).pop(''),
             ),
           ),
-        const SizedBox(height: 80),
-      ],
+          for (final mount in _mounts)
+            Card(
+              child: ListTile(
+                title: Text(mount.name),
+                subtitle: Text(
+                  'w, x, y, z: ${mount.quaternion.join(', ')}\n'
+                  '${mount.calibrationQuality == null ? 'Not calibrated' : 'Calibrated: ${(mount.calibrationQuality! * 100).toStringAsFixed(0)}% stability'}',
+                ),
+                selected: widget.selectedId == mount.id,
+                onTap: _busy ? null : () => Navigator.of(context).pop(mount.id),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Calibrate ${mount.name}',
+                      onPressed: _busy
+                          ? null
+                          : () => unawaited(_calibrate(mount)),
+                      icon: const Icon(Icons.tune),
+                    ),
+                    IconButton(
+                      tooltip: 'Edit ${mount.name}',
+                      onPressed: _busy ? null : () => unawaited(_edit(mount)),
+                      icon: const Icon(Icons.edit),
+                    ),
+                    IconButton(
+                      tooltip: 'Delete ${mount.name}',
+                      onPressed: _busy ? null : () => unawaited(_delete(mount)),
+                      icon: const Icon(Icons.delete_outline),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          const SizedBox(height: 80),
+        ],
+      ),
     ),
   );
 }

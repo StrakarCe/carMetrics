@@ -6,7 +6,7 @@ See [architecture.md](architecture.md), [database.md](database.md), [sensors.md]
 
 The prototype includes vehicle profiles, sensor inventory, measured callback rates, foreground trip recording, GPS/IMU samples, batched local SQLite writes, paginated trip history and an estimated GNSS summary with quality counters. GitHub Actions has produced a debug APK; acquisition and physical accuracy have not yet been validated on a device.
 
-Mount profiles are associated with a vehicle and accept an explicitly supplied phone-to-vehicle quaternion (`w, x, y, z`), normalized on save. Select the vehicle and then its mount before recording. The rotation is saved with the trip and included in structured exports, but calibration and vehicle-frame calculations are not yet integrated.
+Mount profiles are associated with a vehicle and accept an explicitly supplied phone-to-vehicle quaternion (`w, x, y, z`), normalized on save. Select the vehicle and then its mount before recording. With the vehicle parked and the phone secured, a five-second stationary calibration can be run from the mount screen. Accepted results are stored and linked to subsequent trips until the mount orientation changes. Rotation and calibration details are included in structured exports, but biases and vehicle-frame calculations are not yet applied to measurements; thresholds and accuracy remain unvalidated on a physical device.
 
 To export a finished trip's GPS track, open its history entry and select **Export GPX**, then choose a local destination in Android's document picker. The export reports invalid points skipped and splits tracks at gaps; it does not contain IMU data.
 

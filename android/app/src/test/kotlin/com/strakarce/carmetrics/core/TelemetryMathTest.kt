@@ -24,6 +24,27 @@ import kotlin.math.PI
 
 class TelemetryMathTest {
     @Test
+    fun calibrationWindowDoesNotPairStaleOrReversedSensorData() {
+        val window = StationaryWindow(maximumAgeNs = 10, maximumSamples = 2)
+        val gravity = Vec3(0.0, 0.0, STANDARD_GRAVITY)
+        window.add(CalibrationSensor.GRAVITY, 10, gravity)
+        window.add(CalibrationSensor.GYROSCOPE, 10, Vec3.ZERO)
+        window.add(CalibrationSensor.ACCELEROMETER, 21, gravity)
+        assertTrue(window.snapshot().isEmpty())
+        window.add(CalibrationSensor.GRAVITY, 30, gravity)
+        window.add(CalibrationSensor.GYROSCOPE, 30, Vec3.ZERO)
+        window.add(CalibrationSensor.ACCELEROMETER, 31, gravity)
+        assertEquals(1, window.snapshot().size)
+        assertEquals(31L, window.snapshot().single().elapsedNs)
+        assertThrows(IllegalArgumentException::class.java) {
+            window.add(CalibrationSensor.ACCELEROMETER, 30, gravity)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            window.add(CalibrationSensor.GYROSCOPE, 32, Vec3(Double.NaN, 0.0, 0.0))
+        }
+    }
+
+    @Test
     fun mountRequiresAValidVehicleAndNormalizesItsOrientation() {
         val mount = MountProfileInput.validated(" Dashboard ", "v1", listOf(2.0, 0.0, 0.0, 0.0))
         assertEquals("Dashboard", mount.name)
@@ -104,6 +125,10 @@ class TelemetryMathTest {
                     "error" to null,
                     "mount_name" to "Dashboard",
                     "mount_qw" to "1.0",
+                    "calibration_id" to "c1",
+                    "calibration_sample_count" to "120",
+                    "calibration_gyro_x" to "0.01",
+                    "calibration_algorithm" to "stationary-v1",
                 ),
             )
             emit(
@@ -118,7 +143,7 @@ class TelemetryMathTest {
             )
         }
         val expected = """{"format":"roadtrack-json-v1","records":[""" +
-            """{"record_type":"trip","trip_id":"t","started_elapsed_ns":"9007199254740993","error":null,"mount_name":"Dashboard","mount_qw":1.0},""" +
+            """{"record_type":"trip","trip_id":"t","started_elapsed_ns":"9007199254740993","error":null,"mount_name":"Dashboard","mount_qw":1.0,"calibration_id":"c1","calibration_sample_count":"120","calibration_gyro_x":0.01,"calibration_algorithm":"stationary-v1"},""" +
             """{"record_type":"raw","sensor_name":"A\n\"B\"","value_0":-1.25,"value_1":"Infinity","value_2":null,"values_le_hex":"0000803f"}]}""" +
             "\n"
         assertEquals(2L, count)
