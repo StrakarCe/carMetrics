@@ -47,6 +47,7 @@ class MainActivity : FlutterActivity() {
                     result,
                 )
                 "getGnssSummary" -> getGnssSummary(call.argument<String>("tripId"), result)
+                "getMotionSummary" -> getMotionSummary(call.argument<String>("tripId"), result)
                 "exportGpx" -> requestExport(call.argument<String>("tripId"), ExportFormat.GPX, result)
                 "exportCsv" -> requestExport(call.argument<String>("tripId"), ExportFormat.CSV, result)
                 "exportJson" -> requestExport(call.argument<String>("tripId"), ExportFormat.JSON, result)
@@ -541,6 +542,48 @@ class MainActivity : FlutterActivity() {
                         )
                     }
                 }
+            } catch (error: SQLiteException) {
+                runOnUiThread { result.error("database_error", error.message, null) }
+            } finally {
+                database.close()
+            }
+        }
+    }
+
+    private fun getMotionSummary(tripId: String?, result: MethodChannel.Result) {
+        if (tripId.isNullOrBlank()) {
+            result.error("invalid_trip", "A trip identifier is required.", null)
+            return
+        }
+        worker.execute {
+            val database = TripDatabase(applicationContext)
+            try {
+                val summary = database.motionSummary(tripId)
+                val motion = summary.measurements
+                runOnUiThread {
+                    result.success(
+                        mapOf(
+                            "reason" to summary.reason,
+                            "accelerometerKey" to summary.accelerometerKey,
+                            "gravityKey" to summary.gravityKey,
+                            "hasCalibration" to summary.hasCalibration,
+                            "validSamples" to motion?.validSamples,
+                            "rejectedSamples" to motion?.rejectedSamples,
+                            "maxAccelerationG" to motion?.maxAccelerationG,
+                            "maxBrakingG" to motion?.maxBrakingG,
+                            "maxLateralG" to motion?.maxLateralG,
+                            "maxTotalG" to motion?.maxTotalG,
+                            "accelerationEvents" to motion?.accelerationEvents,
+                            "brakingEvents" to motion?.brakingEvents,
+                        ),
+                    )
+                }
+            } catch (error: TripNotFoundException) {
+                runOnUiThread { result.error("trip_not_found", error.message, null) }
+            } catch (error: TripStillRecordingException) {
+                runOnUiThread { result.error("trip_active", error.message, null) }
+            } catch (error: IllegalArgumentException) {
+                runOnUiThread { result.error("motion_invalid", error.message, null) }
             } catch (error: SQLiteException) {
                 runOnUiThread { result.error("database_error", error.message, null) }
             } finally {

@@ -291,6 +291,52 @@ class GnssTripSummary {
   }
 }
 
+class MotionTripSummary {
+  const MotionTripSummary({
+    required this.reason,
+    required this.accelerometerKey,
+    required this.gravityKey,
+    required this.hasCalibration,
+    required this.validSamples,
+    required this.rejectedSamples,
+    required this.maxAccelerationG,
+    required this.maxBrakingG,
+    required this.maxLateralG,
+    required this.maxTotalG,
+    required this.accelerationEvents,
+    required this.brakingEvents,
+  });
+
+  final String? reason;
+  final String? accelerometerKey;
+  final String? gravityKey;
+  final bool hasCalibration;
+  final int? validSamples;
+  final int? rejectedSamples;
+  final double? maxAccelerationG;
+  final double? maxBrakingG;
+  final double? maxLateralG;
+  final double? maxTotalG;
+  final int? accelerationEvents;
+  final int? brakingEvents;
+
+  factory MotionTripSummary.fromMap(Map<Object?, Object?> map) =>
+      MotionTripSummary(
+        reason: map['reason'] as String?,
+        accelerometerKey: map['accelerometerKey'] as String?,
+        gravityKey: map['gravityKey'] as String?,
+        hasCalibration: map['hasCalibration']! as bool,
+        validSamples: map['validSamples'] as int?,
+        rejectedSamples: map['rejectedSamples'] as int?,
+        maxAccelerationG: (map['maxAccelerationG'] as num?)?.toDouble(),
+        maxBrakingG: (map['maxBrakingG'] as num?)?.toDouble(),
+        maxLateralG: (map['maxLateralG'] as num?)?.toDouble(),
+        maxTotalG: (map['maxTotalG'] as num?)?.toDouble(),
+        accelerationEvents: map['accelerationEvents'] as int?,
+        brakingEvents: map['brakingEvents'] as int?,
+      );
+}
+
 class GpxExportResult {
   const GpxExportResult({
     required this.cancelled,
@@ -409,6 +455,17 @@ class TelemetryBridge {
       throw StateError('The native GNSS summary is unavailable.');
     }
     return GnssTripSummary.fromMap(result);
+  }
+
+  Future<MotionTripSummary> getMotionSummary(String tripId) async {
+    final result = await _methods.invokeMapMethod<Object?, Object?>(
+      'getMotionSummary',
+      <String, Object>{'tripId': tripId},
+    );
+    if (result == null) {
+      throw StateError('The native motion summary is unavailable.');
+    }
+    return MotionTripSummary.fromMap(result);
   }
 
   Future<GpxExportResult> exportGpx(String tripId) async {

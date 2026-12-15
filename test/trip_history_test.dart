@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:roadtrack/telemetry_bridge.dart';
 import 'package:roadtrack/trip_gnss_page.dart';
 import 'package:roadtrack/trip_history_page.dart';
+import 'package:roadtrack/trip_motion_page.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -91,6 +92,12 @@ void main() {
           'hasMore': false,
         };
       }
+      if (call.method == 'getMotionSummary') {
+        return <String, Object?>{
+          'reason': 'No mount orientation was saved for this trip.',
+          'hasCalibration': false,
+        };
+      }
       expect(call.method, 'getGnssSummary');
       expect(call.arguments, {'tripId': 'trip-1'});
       return <String, Object?>{
@@ -111,6 +118,12 @@ void main() {
     expect(find.text('GNSS summary'), findsOneWidget);
     expect(find.text('Not available'), findsNWidgets(2));
     expect(find.text('0.00 km'), findsNothing);
+    await tester.tap(find.byTooltip('Motion analysis'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('No mount orientation was saved for this trip.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('exports GPX, CSV, JSON and ZIP from the menu', (tester) async {
@@ -221,6 +234,62 @@ void main() {
     final result = await TelemetryBridge().exportCsv('trip-1');
     expect(result.cancelled, isTrue);
     expect(result.writtenRows, isNull);
+  });
+
+  testWidgets(
+    'motion analysis reports missing orientation without fabricating metrics',
+    (tester) async {
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'getMotionSummary');
+        expect(call.arguments, {'tripId': 'trip-1'});
+        return <String, Object?>{
+          'reason': 'No mount orientation was saved for this trip.',
+          'hasCalibration': false,
+        };
+      });
+      await tester.pumpWidget(
+        const MaterialApp(home: TripMotionScreen(tripId: 'trip-1')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('No mount orientation was saved for this trip.'),
+        findsOneWidget,
+      );
+      expect(find.text('0.00 g'), findsNothing);
+    },
+  );
+
+  testWidgets('motion analysis shows computed values and explicit limits', (
+    tester,
+  ) async {
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'getMotionSummary');
+      return <String, Object?>{
+        'reason': null,
+        'accelerometerKey': 'accelerometer',
+        'gravityKey': 'gravity',
+        'hasCalibration': true,
+        'validSamples': 120,
+        'rejectedSamples': 2,
+        'maxAccelerationG': 0.3,
+        'maxBrakingG': 0.2,
+        'maxLateralG': 0.4,
+        'maxTotalG': 0.5,
+        'accelerationEvents': 1,
+        'brakingEvents': 0,
+      };
+    });
+    await tester.pumpWidget(
+      const MaterialApp(home: TripMotionScreen(tripId: 'trip-1')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('0.30 g'), findsOneWidget);
+    expect(find.text('Valid samples'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.textContaining('not physically validated'),
+      300,
+    );
+    expect(find.textContaining('not physically validated'), findsOneWidget);
   });
 
   test(

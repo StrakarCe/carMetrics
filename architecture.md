@@ -37,6 +37,7 @@ Initial methods:
 | `getTripState` | none | idle, recording, interrupted, or error plus persisted trip id |
 | `getTripHistory` | optional previous start timestamp and trip id | up to 30 stored trips, ordered newest first, and a `hasMore` flag |
 | `getGnssSummary` | trip id | estimated distance, provider maximum speed and GNSS quality counters computed from stored fixes |
+| `getMotionSummary` | finished trip id | on-demand gravity-corrected vehicle-frame peaks, provisional event counts and sample quality counters, or an explicit unavailable reason |
 | `exportGpx` | non-recording trip id | Android document picker followed by exported/skipped point counts, cancellation, or explicit error |
 | `exportCsv` | non-recording trip id | Android document picker followed by exported row count, cancellation, or explicit error |
 | `exportJson`, `exportArchive` | non-recording trip id | Android document picker followed by export counts, cancellation, or explicit error |

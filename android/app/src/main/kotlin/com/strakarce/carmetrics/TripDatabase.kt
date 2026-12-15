@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.hardware.Sensor
+import android.hardware.SensorManager
 import com.strakarce.carmetrics.core.GnssFix
 import com.strakarce.carmetrics.core.GnssStatistics
 import com.strakarce.carmetrics.core.GnssSummary
@@ -21,6 +22,9 @@ import com.strakarce.carmetrics.core.VehicleProfileInput
 import com.strakarce.carmetrics.core.MountProfileInput
 import com.strakarce.carmetrics.core.Quaternion
 import com.strakarce.carmetrics.core.CalibrationResult
+import com.strakarce.carmetrics.core.MotionSummary
+import com.strakarce.carmetrics.core.MotionSummaryCalculator
+import com.strakarce.carmetrics.core.Vec3
 import java.util.UUID
 import java.io.Writer
 import java.io.OutputStream
@@ -69,6 +73,14 @@ data class SavedCalibration(
     val createdUtcMs: Long,
     val sampleCount: Int,
     val quality: Double,
+)
+
+data class TripMotionSummary(
+    val reason: String?,
+    val accelerometerKey: String?,
+    val gravityKey: String?,
+    val hasCalibration: Boolean,
+    val measurements: MotionSummary?,
 )
 
 class VehicleLimitException : IllegalStateException("At most 100 vehicle profiles are supported.")
@@ -807,6 +819,65 @@ class TripDatabase(context: Context) :
         }
         return statistics.summary()
     }
+
+    fun motionSummary(tripId: String): TripMotionSummary {
+        val db = readableDatabase
+        val configuration = db.query(
+            "trips",
+            arrayOf("state", "mount_qw", "mount_qx", "mount_qy", "mount_qz", "calibration_id"),
+            "id = ?", arrayOf(tripId), null, null, null, "1",
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) throw TripNotFoundException()
+            if (cursor.getString(0) == "recording") throw TripStillRecordingException()
+            val rotation = if ((1..4).any { cursor.isNull(it) }) null else Quaternion(
+                cursor.getDouble(1), cursor.getDouble(2), cursor.getDouble(3), cursor.getDouble(4),
+            )
+            rotation to !cursor.isNull(5)
+        }
+        val rotation = configuration.first
+            ?: return TripMotionSummary("No mount orientation was saved for this trip.", null, null, false, null)
+        val accelerometer = mostRecordedSensor(db, tripId, Sensor.TYPE_ACCELEROMETER)
+        val gravity = mostRecordedSensor(db, tripId, Sensor.TYPE_GRAVITY)
+        if (accelerometer == null || gravity == null) {
+            return TripMotionSummary(
+                "The trip does not contain both accelerometer and gravity data.",
+                accelerometer, gravity, configuration.second, null,
+            )
+        }
+        val calculator = MotionSummaryCalculator(rotation)
+        db.rawQuery(
+            """
+            SELECT sensor_key, elapsed_ns, accuracy, value_0, value_1, value_2
+            FROM raw_measurements WHERE trip_id = ? AND sensor_key IN (?, ?)
+            ORDER BY elapsed_ns ASC, id ASC
+            """.trimIndent(),
+            arrayOf(tripId, accelerometer, gravity),
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val value = if (
+                    cursor.getInt(2) == SensorManager.SENSOR_STATUS_UNRELIABLE ||
+                    cursor.isNull(3) || cursor.isNull(4) || cursor.isNull(5)
+                ) null else Vec3(cursor.getDouble(3), cursor.getDouble(4), cursor.getDouble(5))
+                if (cursor.getString(0) == gravity) {
+                    calculator.addGravity(cursor.getLong(1), value)
+                } else {
+                    calculator.addAcceleration(cursor.getLong(1), value)
+                }
+            }
+        }
+        return TripMotionSummary(null, accelerometer, gravity, configuration.second, calculator.finish())
+    }
+
+    private fun mostRecordedSensor(db: SQLiteDatabase, tripId: String, type: Int): String? =
+        db.rawQuery(
+            """
+            SELECT r.sensor_key FROM raw_measurements r
+            JOIN sensors s ON s.sensor_key = r.sensor_key
+            WHERE r.trip_id = ? AND s.android_type = ?
+            GROUP BY r.sensor_key ORDER BY COUNT(*) DESC, r.sensor_key ASC LIMIT 1
+            """.trimIndent(),
+            arrayOf(tripId, type.toString()),
+        ).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
 
     fun exportGpx(tripId: String, openWriter: () -> Writer): GpxExportResult {
         val db = readableDatabase

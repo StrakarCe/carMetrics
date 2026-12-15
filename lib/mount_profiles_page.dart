@@ -147,7 +147,7 @@ class _MountProfilesScreenState extends State<MountProfilesScreen> {
           'Samples: ${result.sampleCount}. Stability quality: ${(result.quality * 100).toStringAsFixed(0)}%.\n'
           'Acceleration deviation: ${result.accelerationDeviation?.toStringAsFixed(3) ?? 'unavailable'} m/s². '
           'Gyroscope deviation: ${result.gyroscopeDeviation?.toStringAsFixed(4) ?? 'unavailable'} rad/s.\n'
-          'These provisional values are not certified; vehicle-frame calculations are not yet integrated.',
+          'These provisional values are not certified; calibration biases are not yet applied to motion analysis.',
         ),
         actions: [
           TextButton(
@@ -173,8 +173,7 @@ class _MountProfilesScreenState extends State<MountProfilesScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           const Text(
-            'Enter a known phone-to-vehicle rotation. Vehicle-frame measurements are not yet '
-            'calculated; an incorrect rotation gives incorrect results.',
+            'Enter a known phone-to-vehicle rotation. An incorrect rotation gives incorrect motion estimates.',
           ),
           if (_error != null)
             Text(

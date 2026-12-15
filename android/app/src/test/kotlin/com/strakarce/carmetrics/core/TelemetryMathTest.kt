@@ -24,6 +24,41 @@ import kotlin.math.PI
 
 class TelemetryMathTest {
     @Test
+    fun motionSummaryRotatesGravityCorrectedSamplesAndRejectsStaleGravity() {
+        val rotation = Quaternion.fromAxisAngle(Vec3(0.0, 0.0, 1.0), PI / 2)
+        val calculator = MotionSummaryCalculator(rotation, maximumGravityAgeNs = 100)
+        calculator.addAcceleration(1, Vec3(0.0, 0.0, STANDARD_GRAVITY))
+        calculator.addGravity(10, Vec3(0.0, 0.0, STANDARD_GRAVITY))
+        calculator.addAcceleration(20, Vec3(STANDARD_GRAVITY, 0.0, STANDARD_GRAVITY))
+        calculator.addAcceleration(111, Vec3(STANDARD_GRAVITY, 0.0, STANDARD_GRAVITY))
+        val summary = calculator.finish()
+        assertEquals(1L, summary.validSamples)
+        assertEquals(2L, summary.rejectedSamples)
+        assertEquals(1.0, summary.maxLateralG!!, 1e-9)
+        assertEquals(1.0, summary.maxTotalG!!, 1e-9)
+        assertEquals(0.0, summary.maxAccelerationG!!, 1e-9)
+    }
+
+    @Test
+    fun motionEventsDoNotBridgeMissingGravity() {
+        val calculator = MotionSummaryCalculator(Quaternion.IDENTITY, maximumGravityAgeNs = 1_000_000_000)
+        val gravity = Vec3(0.0, 0.0, STANDARD_GRAVITY)
+        calculator.addGravity(0, gravity)
+        calculator.addAcceleration(0, Vec3(3.0, 0.0, STANDARD_GRAVITY))
+        calculator.addAcceleration(200_000_000, Vec3(3.0, 0.0, STANDARD_GRAVITY))
+        calculator.addAcceleration(400_000_000, Vec3(3.0, 0.0, STANDARD_GRAVITY))
+        calculator.addGravity(500_000_000, null)
+        calculator.addAcceleration(600_000_000, Vec3(3.0, 0.0, STANDARD_GRAVITY))
+        calculator.addGravity(700_000_000, gravity)
+        calculator.addAcceleration(700_000_000, Vec3(3.0, 0.0, STANDARD_GRAVITY))
+        val summary = calculator.finish()
+        assertEquals(4L, summary.validSamples)
+        assertEquals(1L, summary.rejectedSamples)
+        assertEquals(1L, summary.accelerationEvents)
+        assertEquals(0L, summary.brakingEvents)
+    }
+
+    @Test
     fun calibrationWindowDoesNotPairStaleOrReversedSensorData() {
         val window = StationaryWindow(maximumAgeNs = 10, maximumSamples = 2)
         val gravity = Vec3(0.0, 0.0, STANDARD_GRAVITY)
