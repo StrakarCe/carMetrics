@@ -20,6 +20,7 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
   bool _hasMore = false;
   bool _loading = false;
   bool _loaded = false;
+  bool _deleting = false;
   String? _error;
 
   @override
@@ -29,7 +30,7 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
   }
 
   Future<void> _load({bool refresh = false}) async {
-    if (_loading) return;
+    if (_loading || _deleting) return;
     setState(() {
       _loading = true;
       _error = null;
@@ -57,6 +58,50 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
     }
   }
 
+  Future<void> _delete(TripHistoryEntry trip) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete trip permanently?'),
+        content: const Text(
+          'This permanently deletes the trip and its recorded GPS and sensor data. '
+          'Exports already saved elsewhere are not deleted. This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Delete trip'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true || _loading || _deleting) return;
+    setState(() {
+      _deleting = true;
+      _error = null;
+    });
+    try {
+      await _bridge.deleteTrip(trip.id);
+      if (mounted)
+        setState(
+          () => _trips = _trips.where((row) => row.id != trip.id).toList(),
+        );
+    } on PlatformException catch (error) {
+      if (mounted)
+        setState(
+          () => _error = '${error.code}: ${error.message ?? 'Deletion failed'}',
+        );
+    } on Object catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _deleting = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -65,7 +110,9 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
         actions: [
           IconButton(
             tooltip: 'Refresh history',
-            onPressed: _loading ? null : () => _load(refresh: true),
+            onPressed: _loading || _deleting
+                ? null
+                : () => _load(refresh: true),
             icon: const Icon(Icons.refresh),
           ),
         ],
@@ -84,10 +131,16 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
                   child: Text(_error!),
                 ),
               ),
-            if (_loaded && _trips.isEmpty && !_loading)
+            if (_loaded && _trips.isEmpty && !_loading && !_hasMore)
               const Card(child: ListTile(title: Text('No recorded trips'))),
-            for (final trip in _trips) _TripCard(trip: trip),
-            if (_loading)
+            for (final trip in _trips)
+              _TripCard(
+                trip: trip,
+                onDelete: _loading || _deleting || trip.state == 'recording'
+                    ? null
+                    : () => unawaited(_delete(trip)),
+              ),
+            if (_loading || _deleting)
               const Padding(
                 padding: EdgeInsets.all(16),
                 child: Center(child: CircularProgressIndicator()),
@@ -102,9 +155,10 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
 }
 
 class _TripCard extends StatelessWidget {
-  const _TripCard({required this.trip});
+  const _TripCard({required this.trip, required this.onDelete});
 
   final TripHistoryEntry trip;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -135,6 +189,11 @@ class _TripCard extends StatelessWidget {
           '${trip.error == null ? '' : '\nError: ${trip.error}'}',
         ),
         isThreeLine: true,
+        trailing: IconButton(
+          tooltip: 'Delete trip',
+          onPressed: onDelete,
+          icon: const Icon(Icons.delete_outline),
+        ),
       ),
     );
   }

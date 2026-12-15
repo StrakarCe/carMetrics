@@ -554,6 +554,10 @@ class TelemetryBridge {
     return TripHistoryPage.fromMap(result);
   }
 
+  Future<void> deleteTrip(String tripId) async {
+    await _methods.invokeMethod<void>('deleteTrip', {'tripId': tripId});
+  }
+
   Future<GnssTripSummary> getGnssSummary(String tripId) async {
     final result = await _methods.invokeMapMethod<Object?, Object?>(
       'getGnssSummary',

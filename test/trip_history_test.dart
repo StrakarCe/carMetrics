@@ -58,6 +58,118 @@ void main() {
     expect(find.text('Load more'), findsNothing);
   });
 
+  testWidgets('deletes a finished trip only after confirmation', (
+    tester,
+  ) async {
+    var deleteCalls = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'deleteTrip') {
+        expect(call.arguments, {'tripId': 'trip-1'});
+        deleteCalls++;
+        return null;
+      }
+      expect(call.method, 'getTripHistory');
+      return <String, Object>{
+        'trips': [
+          <String, Object?>{
+            'id': 'trip-1',
+            'state': 'completed',
+            'startedUtcMs': 1000000000000,
+            'durationMs': 5000,
+            'acceptedSamples': 2,
+            'savedSamples': 2,
+            'droppedSamples': 0,
+            'error': null,
+          },
+        ],
+        'hasMore': false,
+      };
+    });
+
+    await tester.pumpWidget(const MaterialApp(home: TripHistoryScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Delete trip'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('cannot be undone'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(deleteCalls, 0);
+    await tester.tap(find.byTooltip('Delete trip'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete trip').last);
+    await tester.pumpAndSettle();
+    expect(deleteCalls, 1);
+    expect(find.text('No recorded trips'), findsOneWidget);
+  });
+
+  testWidgets('does not offer deletion for a recording trip', (tester) async {
+    messenger.setMockMethodCallHandler(
+      channel,
+      (_) async => <String, Object>{
+        'trips': [
+          <String, Object?>{
+            'id': 'active',
+            'state': 'recording',
+            'startedUtcMs': 1000000000000,
+            'durationMs': null,
+            'acceptedSamples': 2,
+            'savedSamples': 2,
+            'droppedSamples': 0,
+            'error': null,
+          },
+        ],
+        'hasMore': false,
+      },
+    );
+    await tester.pumpWidget(const MaterialApp(home: TripHistoryScreen()));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<IconButton>(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is IconButton && widget.tooltip == 'Delete trip',
+            ),
+          )
+          .onPressed,
+      isNull,
+    );
+  });
+
+  testWidgets('keeps a trip and shows native deletion errors', (tester) async {
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'deleteTrip') {
+        throw PlatformException(
+          code: 'trip_active',
+          message: 'Stop the trip first.',
+        );
+      }
+      return <String, Object>{
+        'trips': [
+          <String, Object?>{
+            'id': 'trip-1',
+            'state': 'completed',
+            'startedUtcMs': 1000000000000,
+            'durationMs': 5000,
+            'acceptedSamples': 2,
+            'savedSamples': 2,
+            'droppedSamples': 0,
+            'error': null,
+          },
+        ],
+        'hasMore': false,
+      };
+    });
+    await tester.pumpWidget(const MaterialApp(home: TripHistoryScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Delete trip'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete trip').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('trip_active'), findsOneWidget);
+    expect(find.textContaining('saved: 2'), findsOneWidget);
+  });
+
   testWidgets('shows an explicit error when history is unavailable', (
     tester,
   ) async {

@@ -3,6 +3,7 @@ package com.strakarce.carmetrics
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteException
 import android.database.sqlite.SQLiteOpenHelper
 import android.hardware.Sensor
 import android.hardware.SensorManager
@@ -104,6 +105,7 @@ class MountInUseException : IllegalStateException("A recording is using this mou
 class CalibrationStaleException : IllegalStateException("The mount changed during calibration; retry.")
 class TripNotFoundException : IllegalStateException("The requested trip does not exist.")
 class TripStillRecordingException : IllegalStateException("Stop the trip before exporting it.")
+class TripDeleteRecordingException : IllegalStateException("Stop the trip before deleting it.")
 
 data class RawSample(
     val sensorKey: String,
@@ -809,6 +811,26 @@ class TripDatabase(context: Context) :
                 )
             }
             return rows
+        }
+    }
+
+    fun deleteTrip(tripId: String) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val state = db.query(
+                "trips", arrayOf("state"), "id = ?", arrayOf(tripId), null, null, null, "1",
+            ).use { cursor ->
+                if (!cursor.moveToFirst()) throw TripNotFoundException()
+                cursor.getString(0)
+            }
+            if (state == "recording") throw TripDeleteRecordingException()
+            if (db.delete("trips", "id = ?", arrayOf(tripId)) != 1) {
+                throw SQLiteException("The trip could not be deleted.")
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
         }
     }
 

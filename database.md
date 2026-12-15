@@ -10,6 +10,8 @@ Up to 100 mount profiles can be stored. Each belongs to a vehicle and stores a n
 
 An accepted calibration stores its algorithm version, sensor keys, sample count, duration, means, deviations and stability quality. A trip references the latest calibration for the selected mount's current orientation revision, if one exists. Changing the orientation increments the revision and requires recalibration, including if the previous orientation is later restored. Deleting a mount detaches its calibrations but retains them for historical trips; structured exports include the associated calibration values. Unknown pre-v6 sensor identities cannot establish that a bias matches a recorded sensor.
 
+Explicitly deleting a non-recording trip removes its raw sensor and GPS rows through SQLite foreign-key cascades in the same transaction. Vehicle profiles, mount profiles, calibrations and files exported previously are retained; active trips are rejected.
+
 ## Planned full schema
 
 The schema below defines the durable contract; implement migrations with monotonically increasing `user_version`. Do not delete raw data when recalculating derived data.

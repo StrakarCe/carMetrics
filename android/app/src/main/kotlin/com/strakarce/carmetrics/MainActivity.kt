@@ -47,6 +47,7 @@ class MainActivity : FlutterActivity() {
                     call.argument<Any>("beforeId"),
                     result,
                 )
+                "deleteTrip" -> deleteTrip(call.argument<String>("tripId"), result)
                 "getGnssSummary" -> getGnssSummary(call.argument<String>("tripId"), result)
                 "getMotionSummary" -> getMotionSummary(call.argument<String>("tripId"), result)
                 "getLeanSummary" -> getLeanSummary(call.argument<String>("tripId"), result)
@@ -518,6 +519,28 @@ class MainActivity : FlutterActivity() {
                 runOnUiThread {
                     result.success(mapOf("trips" to entries, "hasMore" to (rows.size > HISTORY_PAGE_SIZE)))
                 }
+            } catch (error: SQLiteException) {
+                runOnUiThread { result.error("database_error", error.message, null) }
+            } finally {
+                database.close()
+            }
+        }
+    }
+
+    private fun deleteTrip(tripId: String?, result: MethodChannel.Result) {
+        if (tripId.isNullOrBlank()) {
+            result.error("invalid_trip", "A trip identifier is required.", null)
+            return
+        }
+        worker.execute {
+            val database = TripDatabase(applicationContext)
+            try {
+                database.deleteTrip(tripId)
+                runOnUiThread { result.success(null) }
+            } catch (error: TripNotFoundException) {
+                runOnUiThread { result.error("trip_not_found", error.message, null) }
+            } catch (error: TripDeleteRecordingException) {
+                runOnUiThread { result.error("trip_active", error.message, null) }
             } catch (error: SQLiteException) {
                 runOnUiThread { result.error("database_error", error.message, null) }
             } finally {
