@@ -23,6 +23,7 @@
 - Added confirmed deletion of non-recording trips and their stored raw GPS/IMU data, with native active-trip protection.
 - Built a debug APK locally with history, GNSS summary, vehicle profiles, GPX and CSV export; Flutter analysis, widget tests and JVM tests passed without an emulator.
 - Built an optimized release-variant APK locally, signed with the Android debug key only; it is not a production-signed release.
+- Added optional release signing via four process environment variables; production key management remains external.
 - Added an on-demand GNSS summary with estimated distance, provider speed and explicit quality/gap counters; provisional limits are documented in `algorithms.md`.
 - Added estimated mean speed over valid GPS coverage and conservative stopped-time classification with explicit speed coverage.
 - Added provisional GPS ascent/descent with vertical-accuracy checks, gap/spike rejection and altitude coverage.
@@ -53,7 +54,7 @@
 - Additional GNSS statistics, longer-window analysis and physical validation of motorcycle lean estimation.
 - Flutter live-trip details, summaries and analysis screens.
 - Automated and physical-device validation.
-- Production signing and a release distribution policy.
+- Production signing key provisioning and a release distribution policy.
 
 ## Known blockers and limitations
 

@@ -10,6 +10,10 @@ coverage/
 android/.gradle/
 android/local.properties
 android/key.properties
+*.jks
+*.keystore
+*.p12
+*.pfx
 android/app/debug/
 android/app/profile/
 android/app/release/

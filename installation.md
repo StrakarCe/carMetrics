@@ -31,7 +31,9 @@ flutter build apk --debug
 flutter build apk --release
 ```
 
-The current release build uses Android's **debug signing key**. It is an optimized test build, not a production-signed release; do not distribute it as a production APK. A release keystore and secure signing configuration are still required for distribution.
+Without signing configuration, the release build uses Android's **debug signing key**. It is an optimized test build, not a production-signed release; do not distribute it as a production APK.
+
+For a production-signed APK, use an existing, securely backed-up Android release keystore outside the repository. Set all four process environment variables `ROADTRACK_KEYSTORE_PATH` (absolute file path), `ROADTRACK_KEYSTORE_PASSWORD`, `ROADTRACK_KEY_ALIAS`, and `ROADTRACK_KEY_PASSWORD`, then run `flutter build apk --release`. Partial configuration and missing keystore files fail the build. Do not commit keys or passwords, print them in logs, or lose the signing key needed for future updates. Verify the resulting certificate with Android SDK `apksigner verify --print-certs` before distribution. The project does not create or manage a production key.
 
 For a connected physical device, verify permissions, foreground notification, screen-off collection, GPS loss/recovery, monotonic timestamp ordering, persisted sample counters, interruption recovery and export checksums. Unit tests alone do not validate physical accuracy.
 
@@ -39,4 +41,4 @@ The GitHub workflow also runs `testDebugUnitTest`, which executes pure JVM math/
 
 ## GitHub Actions
 
-`.github/workflows/android-apk.yml` runs on pushes to `main`, pull requests, and manual dispatch. It uses Flutter 3.50.3 and JDK 21, resolves packages, runs `flutter analyze` and `flutter test`, builds a **debug** APK, checks its merged manifest for the Internet permission, and uploads `roadtrack-debug-apk` for 14 days. This is a CI build artifact, not a release-signed APK and not an automated Play Store deployment. Release signing/deployment must be added separately with protected repository secrets and an agreed release policy.
+`.github/workflows/android-apk.yml` runs on pushes to `main`, pull requests, and manual dispatch. It uses Flutter 3.50.3 and JDK 21, resolves packages, runs `flutter analyze` and `flutter test`, builds a **debug** APK, checks its merged manifest for the Internet permission, and uploads `roadtrack-debug-apk` for 14 days. This is a CI build artifact, not a release-signed APK and not an automated Play Store deployment. Release deployment must be configured separately with protected secrets and an agreed release policy.
