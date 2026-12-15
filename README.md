@@ -10,7 +10,7 @@ Mount profiles are associated with a vehicle and accept an explicitly supplied p
 
 The motion analysis accessible from a finished trip summarizes gravity-corrected acceleration using the recorded mount orientation. It displays the selected sensor keys, rejected-sample count and provisional event counts. It does not apply calibration bias or filtering; missing orientation or sensor data is reported rather than replaced with zero. These estimates are not certified.
 
-The motion screen also opens a paginated synchronized timeline of raw GPS, accelerometer, gyroscope and gravity records, ordered on the shared monotonic clock. Sensor rows show their first three components; complete vectors remain available in structured exports. Missing values are displayed as unavailable and no samples are interpolated.
+The motion screen also opens a paginated synchronized timeline of raw GPS, accelerometer, gyroscope and gravity records, ordered on the shared monotonic clock. Each page can display scatter charts of GPS speed and a selected accelerometer's phone-frame X component on the same time interval. No points are interpolated or connected across gaps; charts use separate vertical scales and raw, uncalibrated values. Sensor rows show their first three components; complete vectors remain available in structured exports. Missing values are displayed as unavailable.
 
 To export a finished trip's GPS track, open its history entry and select **Export GPX**, then choose a local destination in Android's document picker. The export reports invalid points skipped and splits tracks at gaps; it does not contain IMU data.
 

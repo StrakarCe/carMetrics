@@ -307,6 +307,18 @@ void main() {
             <String, Object?>{
               'elapsedNs': 2000,
               'offsetNs': 1000,
+              'source': 0,
+              'id': 3,
+              'sensorKey': 'accel',
+              'sensorType': 1,
+              'x': 9.0,
+              'y': 0.0,
+              'z': 3.0,
+              'accuracy': 0.0,
+            },
+            <String, Object?>{
+              'elapsedNs': 2000,
+              'offsetNs': 1000,
               'source': 1,
               'id': 5,
               'latitude': 48.856612,
@@ -341,6 +353,16 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('y unavailable'), findsOneWidget);
+    await tester.tap(find.text('Synchronized charts'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Phone-frame acceleration X (m/s²) · 1 samples'),
+      findsOneWidget,
+    );
+    expect(find.text('Range: 1.00 to 1.00'), findsOneWidget);
+    expect(find.text('No samples in this page.'), findsOneWidget);
+    await tester.tap(find.text('Synchronized charts'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
     expect(calls.last, {
