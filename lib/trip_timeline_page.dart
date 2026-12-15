@@ -119,6 +119,7 @@ class _TimelineCharts extends StatefulWidget {
 class _TimelineChartsState extends State<_TimelineCharts> {
   late final List<String> _sensorKeys;
   String? _selectedSensor;
+  double _cursorFraction = 0;
 
   @override
   void initState() {
@@ -142,6 +143,7 @@ class _TimelineChartsState extends State<_TimelineCharts> {
   Widget build(BuildContext context) {
     final start = widget.rows.first.offsetNs;
     final end = widget.rows.last.offsetNs;
+    final selectedTime = start + ((end - start) * _cursorFraction).round();
     final gps = <_PlotPoint>[];
     final acceleration = <_PlotPoint>[];
     for (final row in widget.rows) {
@@ -159,6 +161,29 @@ class _TimelineChartsState extends State<_TimelineCharts> {
         acceleration.add(_PlotPoint(row.offsetNs, x));
       }
     }
+    TimelineEntry? nearest(bool Function(TimelineEntry) include) {
+      TimelineEntry? best;
+      var bestDistance = 1000000001;
+      for (final row in widget.rows) {
+        if (!include(row)) continue;
+        final distance = (row.offsetNs - selectedTime).abs();
+        if (distance < bestDistance) {
+          best = row;
+          bestDistance = distance;
+        }
+      }
+      return best;
+    }
+
+    final nearestGps = nearest((row) => row.source == 1);
+    final nearestAccel = nearest(
+      (row) =>
+          row.source == 0 &&
+          row.sensorType == 1 &&
+          row.sensorKey == _selectedSensor,
+    );
+    String number(double? value, int digits) =>
+        value == null ? 'unavailable' : value.toStringAsFixed(digits);
     return ExpansionTile(
       title: const Text('Synchronized charts'),
       childrenPadding: const EdgeInsets.all(12),
@@ -168,6 +193,16 @@ class _TimelineChartsState extends State<_TimelineCharts> {
         ),
         const Text(
           'Points are measured samples; gaps are not connected. Axes use separate scales.',
+        ),
+        Text(
+          'Time cursor: ${(selectedTime / 1000000000).toStringAsFixed(3)} s',
+        ),
+        Slider(
+          value: _cursorFraction,
+          label: 'Time cursor',
+          onChanged: start == end
+              ? null
+              : (value) => setState(() => _cursorFraction = value),
         ),
         if (_sensorKeys.isNotEmpty)
           DropdownButtonFormField<String>(
@@ -188,12 +223,30 @@ class _TimelineChartsState extends State<_TimelineCharts> {
           points: gps,
           startNs: start,
           endNs: end,
+          cursorFraction: _cursorFraction,
         ),
         _ScatterChart(
           title: 'Phone-frame acceleration X (m/s²)',
           points: acceleration,
           startNs: start,
           endNs: end,
+          cursorFraction: _cursorFraction,
+        ),
+        Text(
+          nearestGps == null
+              ? 'No GPS fix within 1 s on this page.'
+              : 'Nearest GPS at ${(nearestGps.offsetNs / 1000000000).toStringAsFixed(3)} s: '
+                    'latitude ${number(nearestGps.latitude, 6)}, longitude ${number(nearestGps.longitude, 6)}.',
+        ),
+        Text(
+          nearestAccel == null
+              ? 'No selected accelerometer sample within 1 s on this page.'
+              : 'Nearest accelerometer at ${(nearestAccel.offsetNs / 1000000000).toStringAsFixed(3)} s: '
+                    'x ${number(nearestAccel.x, 3)}, y ${number(nearestAccel.y, 3)}, '
+                    'z ${number(nearestAccel.z, 3)} m/s²; accuracy status ${number(nearestAccel.accuracy, 0)}.',
+        ),
+        const Text(
+          'Nearest raw samples within one second, not interpolated or necessarily simultaneous.',
         ),
         const Text(
           'Raw, uncalibrated values; unreliable accelerometer samples are excluded. GPS speeds are not quality-filtered.',
@@ -215,11 +268,13 @@ class _ScatterChart extends StatelessWidget {
     required this.points,
     required this.startNs,
     required this.endNs,
+    required this.cursorFraction,
   });
   final String title;
   final List<_PlotPoint> points;
   final int startNs;
   final int endNs;
+  final double cursorFraction;
 
   @override
   Widget build(BuildContext context) {
@@ -254,6 +309,7 @@ class _ScatterChart extends StatelessWidget {
                 minimum: minimum,
                 maximum: maximum,
                 color: Theme.of(context).colorScheme.primary,
+                cursorFraction: cursorFraction,
               ),
             ),
           ),
@@ -271,6 +327,7 @@ class _ScatterPainter extends CustomPainter {
     required this.minimum,
     required this.maximum,
     required this.color,
+    required this.cursorFraction,
   });
   final List<_PlotPoint> points;
   final int startNs;
@@ -278,11 +335,18 @@ class _ScatterPainter extends CustomPainter {
   final double minimum;
   final double maximum;
   final Color color;
+  final double cursorFraction;
 
   @override
   void paint(Canvas canvas, Size size) {
     const inset = 5.0;
     final paint = Paint()..color = color;
+    final cursorX = inset + cursorFraction * (size.width - 2 * inset);
+    canvas.drawLine(
+      Offset(cursorX, inset),
+      Offset(cursorX, size.height - inset),
+      Paint()..color = color.withAlpha(100),
+    );
     final timeRange = endNs - startNs;
     final valueRange = maximum - minimum;
     for (final point in points) {

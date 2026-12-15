@@ -560,6 +560,94 @@ void main() {
     );
   });
 
+  testWidgets('chart cursor selects nearby raw samples without bridging gaps', (
+    tester,
+  ) async {
+    messenger.setMockMethodCallHandler(
+      channel,
+      (_) async => <String, Object>{
+        'rows': [
+          <String, Object?>{
+            'elapsedNs': 1000000000,
+            'offsetNs': 0,
+            'source': 1,
+            'id': 1,
+            'latitude': 1.0,
+            'longitude': 2.0,
+            'speedMps': 5.0,
+            'accuracy': 3.0,
+          },
+          <String, Object?>{
+            'elapsedNs': 1500000000,
+            'offsetNs': 500000000,
+            'source': 0,
+            'id': 1,
+            'sensorKey': 'accel',
+            'sensorType': 1,
+            'x': 1.0,
+            'y': 2.0,
+            'z': 3.0,
+            'accuracy': 3.0,
+          },
+          <String, Object?>{
+            'elapsedNs': 5000000000,
+            'offsetNs': 4000000000,
+            'source': 1,
+            'id': 2,
+            'latitude': 3.0,
+            'longitude': 4.0,
+            'speedMps': 7.0,
+            'accuracy': 3.0,
+          },
+          <String, Object?>{
+            'elapsedNs': 6000000000,
+            'offsetNs': 5000000000,
+            'source': 0,
+            'id': 2,
+            'sensorKey': 'accel',
+            'sensorType': 1,
+            'x': 4.0,
+            'y': 5.0,
+            'z': 6.0,
+            'accuracy': 3.0,
+          },
+        ],
+        'hasMore': false,
+      },
+    );
+    await tester.pumpWidget(
+      const MaterialApp(home: TripTimelineScreen(tripId: 'trip-1')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Synchronized charts'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Nearest GPS at 0.000 s: latitude 1.000000'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Nearest accelerometer at 0.500 s: x 1.000'),
+      findsOneWidget,
+    );
+    tester.widget<Slider>(find.byType(Slider)).onChanged!(0.5);
+    await tester.pump();
+    expect(find.text('No GPS fix within 1 s on this page.'), findsOneWidget);
+    expect(
+      find.text('No selected accelerometer sample within 1 s on this page.'),
+      findsOneWidget,
+    );
+    tester.widget<Slider>(find.byType(Slider)).onChanged!(1.0);
+    await tester.pump();
+    expect(
+      find.textContaining('Nearest GPS at 4.000 s: latitude 3.000000'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Nearest accelerometer at 5.000 s: x 4.000'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('timeline paginates equal timestamps using the complete cursor', (
     tester,
   ) async {
