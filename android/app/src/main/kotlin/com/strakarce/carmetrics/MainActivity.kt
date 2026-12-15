@@ -1,0 +1,281 @@
+package com.strakarce.carmetrics
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.hardware.Sensor
+import android.hardware.SensorManager
+import android.os.Build
+import android.os.Bundle
+import android.os.SystemClock
+import android.database.sqlite.SQLiteException
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.Executors
+
+class MainActivity : FlutterActivity() {
+    private val worker = Executors.newSingleThreadExecutor()
+    private var pendingPermissionResult: MethodChannel.Result? = null
+    private val permissionRequestCode = 7401
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            CONTROL_CHANNEL,
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getCapabilities" -> result.success(getSensorCapabilities())
+                "requestPermissions" -> requestRecordingPermissions(result)
+                "getRecordingState" -> getRecordingState(result)
+                "startTrip" -> startTrip(result)
+                "stopTrip" -> stopTrip(call.argument<String>("tripId"), result)
+                else -> result.notImplemented()
+            }
+        }
+
+        EventChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            EVENTS_CHANNEL,
+        ).setStreamHandler(
+            object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    TripState.listen(events)
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    TripState.listen(null)
+                }
+            },
+        )
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == permissionRequestCode) {
+            pendingPermissionResult?.success(hasRecordingPermissions())
+            pendingPermissionResult = null
+        }
+    }
+
+    override fun onDestroy() {
+        TripState.listen(null)
+        worker.shutdown()
+        super.onDestroy()
+    }
+
+    private fun getSensorCapabilities(): List<Map<String, Any>> {
+        val manager = getSystemService(SENSOR_SERVICE) as SensorManager
+        return manager.getSensorList(Sensor.TYPE_ALL).map { sensor ->
+            val key = sensorKey(sensor)
+            mapOf(
+                "key" to key,
+                "type" to sensor.type,
+                "name" to sensor.name,
+                "vendor" to sensor.vendor,
+                "version" to sensor.version,
+                "resolution" to sensor.resolution.toDouble(),
+                "maxRange" to sensor.maximumRange.toDouble(),
+                "powerMa" to sensor.power.toDouble(),
+                "minDelayUs" to sensor.minDelay,
+                "maxDelayUs" to sensor.maxDelay,
+                "requestedHz" to SensorRate.requestedHz(sensor.type),
+                "available" to true,
+                "registrationState" to (TripState.sensorStates[key] ?: "not_started"),
+            )
+        }
+    }
+
+    private fun requestRecordingPermissions(result: MethodChannel.Result) {
+        val missing = requiredPermissions().filter {
+            checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isEmpty()) {
+            result.success(true)
+            return
+        }
+        if (pendingPermissionResult != null) {
+            result.error("permission_request_in_progress", "A permission request is already active.", null)
+            return
+        }
+        pendingPermissionResult = result
+        requestPermissions(missing.toTypedArray(), permissionRequestCode)
+    }
+
+    private fun requiredPermissions(): List<String> {
+        val permissions = mutableListOf(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            permissions.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        return permissions
+    }
+
+    private fun hasRecordingPermissions(): Boolean =
+        requiredPermissions().all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
+    private fun getRecordingState(result: MethodChannel.Result) {
+        worker.execute {
+            val database = TripDatabase(applicationContext)
+            try {
+                var trip = database.activeTrip()
+                if (
+                    trip != null &&
+                    !TripRecordingService.isRunning &&
+                    !(trip.id == TripState.tripId && TripState.state == "starting")
+                ) {
+                    database.markInterrupted(trip.id)
+                    trip = trip.copy(state = "interrupted")
+                }
+                if (trip == null) trip = database.latestTrip()
+                val activeTrip = trip
+                runOnUiThread {
+                    val isPendingStart =
+                        activeTrip?.id == TripState.tripId && TripState.state == "starting"
+                    if (activeTrip != null && !TripRecordingService.isRunning && !isPendingStart) {
+                        TripState.tripId = activeTrip.id
+                        TripState.state = activeTrip.state
+                        TripState.acceptedSamples = activeTrip.acceptedSamples
+                        TripState.savedSamples = activeTrip.savedSamples
+                        TripState.droppedSamples = activeTrip.droppedSamples
+                        TripState.error = activeTrip.error
+                    }
+                    val state = if (TripRecordingService.isRunning || isPendingStart) {
+                        TripState.state
+                    } else {
+                        activeTrip?.state ?: "idle"
+                    }
+                    result.success(
+                        mapOf(
+                            "tripId" to activeTrip?.id,
+                            "state" to state,
+                            "gpsState" to TripState.gpsState,
+                            "acceptedSamples" to TripState.acceptedSamples,
+                            "savedSamples" to TripState.savedSamples,
+                            "droppedSamples" to TripState.droppedSamples,
+                            "ratesHz" to TripState.ratesHz,
+                            "sensorStates" to TripState.sensorStates,
+                            "error" to (activeTrip?.error ?: TripState.error),
+                        ),
+                    )
+                }
+            } catch (error: SQLiteException) {
+                runOnUiThread {
+                    result.error("database_error", error.message, null)
+                }
+            } finally {
+                database.close()
+            }
+        }
+    }
+
+    private fun startTrip(result: MethodChannel.Result) {
+        if (!hasRecordingPermissions()) {
+            result.error("permission_denied", "Grant location and notification permissions before recording.", null)
+            return
+        }
+        if (TripRecordingService.isRunning) {
+            result.error("trip_already_active", "A trip is already being recorded.", null)
+            return
+        }
+        worker.execute {
+            val database = TripDatabase(applicationContext)
+            try {
+                val elapsedNs = SystemClock.elapsedRealtimeNanos()
+                val tripId = database.createTrip(System.currentTimeMillis(), elapsedNs)
+                TripState.reset(tripId)
+                val intent = Intent(applicationContext, TripRecordingService::class.java).apply {
+                    action = TripRecordingService.ACTION_START
+                    putExtra(TripRecordingService.EXTRA_TRIP_ID, tripId)
+                }
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        startForegroundService(intent)
+                    } else {
+                        startService(intent)
+                    }
+                    runOnUiThread { result.success(tripId) }
+                } catch (error: SecurityException) {
+                    database.finishTrip(
+                        tripId,
+                        "error",
+                        System.currentTimeMillis(),
+                        SystemClock.elapsedRealtimeNanos(),
+                        error.message,
+                    )
+                    runOnUiThread {
+                        result.error("service_start_denied", error.message, null)
+                    }
+                } catch (error: IllegalStateException) {
+                    database.finishTrip(
+                        tripId,
+                        "error",
+                        System.currentTimeMillis(),
+                        SystemClock.elapsedRealtimeNanos(),
+                        error.message,
+                    )
+                    runOnUiThread {
+                        result.error("service_start_denied", error.message, null)
+                    }
+                }
+            } catch (error: SQLiteException) {
+                runOnUiThread {
+                    result.error("database_error", error.message, null)
+                }
+            } finally {
+                database.close()
+            }
+        }
+    }
+
+    private fun stopTrip(tripId: String?, result: MethodChannel.Result) {
+        if (tripId.isNullOrBlank() || tripId != TripState.tripId || !TripRecordingService.isRunning) {
+            result.error("trip_not_active", "The requested trip is not currently recording.", null)
+            return
+        }
+        val intent = Intent(applicationContext, TripRecordingService::class.java).apply {
+            action = TripRecordingService.ACTION_STOP
+            putExtra(TripRecordingService.EXTRA_TRIP_ID, tripId)
+        }
+        startService(intent)
+        result.success(null)
+    }
+
+    companion object {
+        private const val CONTROL_CHANNEL = "roadtrack/control/v1"
+        private const val EVENTS_CHANNEL = "roadtrack/events/v1"
+
+        fun sensorKey(sensor: Sensor): String =
+            "${sensor.type}|${sensor.vendor}|${sensor.name}|${sensor.version}|${sensor.id}"
+    }
+}
+
+private object SensorRate {
+    fun requestedHz(type: Int): Double = when (type) {
+        Sensor.TYPE_ACCELEROMETER,
+        Sensor.TYPE_GYROSCOPE -> 100.0
+        Sensor.TYPE_GRAVITY,
+        Sensor.TYPE_ROTATION_VECTOR -> 50.0
+        Sensor.TYPE_MAGNETIC_FIELD -> 25.0
+        else -> 1.0
+    }
+
+    fun requestedPeriodUs(type: Int): Int =
+        (1_000_000.0 / requestedHz(type)).toInt()
+
+    fun supportedPeriodUs(sensor: Sensor): Int {
+        var period = requestedPeriodUs(sensor.type)
+        if (sensor.minDelay > 0) period = maxOf(period, sensor.minDelay)
+        if (sensor.maxDelay > 0) period = minOf(period, sensor.maxDelay)
+        return period.coerceAtLeast(1)
+    }
+}

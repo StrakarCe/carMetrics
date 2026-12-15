@@ -1,0 +1,349 @@
+package com.strakarce.carmetrics
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import android.hardware.Sensor
+import java.util.UUID
+
+data class TripRow(
+    val id: String,
+    val state: String,
+    val acceptedSamples: Long,
+    val savedSamples: Long,
+    val droppedSamples: Long,
+    val error: String?,
+)
+
+data class RawSample(
+    val sensorKey: String,
+    val elapsedNs: Long,
+    val utcMs: Long,
+    val accuracy: Int,
+    val values: FloatArray,
+)
+
+data class GpsSample(
+    val elapsedNs: Long,
+    val utcMs: Long,
+    val latitude: Double,
+    val longitude: Double,
+    val altitudeM: Double?,
+    val speedMps: Float?,
+    val bearingDeg: Float?,
+    val horizontalAccuracyM: Float?,
+    val verticalAccuracyM: Float?,
+    val speedAccuracyMps: Float?,
+    val bearingAccuracyDeg: Float?,
+    val provider: String,
+)
+
+class TripDatabase(context: Context) :
+    SQLiteOpenHelper(context.applicationContext, DATABASE_NAME, null, DATABASE_VERSION) {
+
+    init {
+        setWriteAheadLoggingEnabled(true)
+    }
+
+    override fun onConfigure(db: SQLiteDatabase) {
+        db.setForeignKeyConstraintsEnabled(true)
+    }
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE trips (
+              id TEXT PRIMARY KEY NOT NULL,
+              state TEXT NOT NULL,
+              started_utc_ms INTEGER NOT NULL,
+              started_elapsed_ns INTEGER NOT NULL,
+              ended_utc_ms INTEGER,
+              ended_elapsed_ns INTEGER,
+              accepted_samples INTEGER NOT NULL DEFAULT 0,
+              saved_samples INTEGER NOT NULL DEFAULT 0,
+              dropped_samples INTEGER NOT NULL DEFAULT 0,
+              error TEXT
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE sensors (
+              sensor_key TEXT PRIMARY KEY NOT NULL,
+              android_type INTEGER NOT NULL,
+              name TEXT NOT NULL,
+              vendor TEXT NOT NULL,
+              version INTEGER NOT NULL,
+              resolution REAL NOT NULL,
+              max_range REAL NOT NULL,
+              power_ma REAL NOT NULL,
+              min_delay_us INTEGER NOT NULL,
+              max_delay_us INTEGER NOT NULL,
+              reporting_mode INTEGER NOT NULL,
+              wake_up INTEGER NOT NULL,
+              classification TEXT NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE raw_measurements (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+              sensor_key TEXT NOT NULL REFERENCES sensors(sensor_key),
+              elapsed_ns INTEGER NOT NULL,
+              utc_ms INTEGER NOT NULL,
+              accuracy INTEGER NOT NULL,
+              value_0 REAL NOT NULL,
+              value_1 REAL,
+              value_2 REAL,
+              value_3 REAL,
+              value_4 REAL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            "CREATE INDEX raw_measurements_trip_time ON raw_measurements(trip_id, elapsed_ns, id)",
+        )
+        db.execSQL(
+            """
+            CREATE TABLE gps_measurements (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+              elapsed_ns INTEGER NOT NULL,
+              utc_ms INTEGER NOT NULL,
+              latitude REAL NOT NULL,
+              longitude REAL NOT NULL,
+              altitude_m REAL,
+              speed_mps REAL,
+              bearing_deg REAL,
+              horizontal_accuracy_m REAL,
+              vertical_accuracy_m REAL,
+              speed_accuracy_mps REAL,
+              bearing_accuracy_deg REAL,
+              provider TEXT NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            "CREATE INDEX gps_measurements_trip_time ON gps_measurements(trip_id, elapsed_ns, id)",
+        )
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        throw IllegalStateException("No migration exists from database version $oldVersion to $newVersion.")
+    }
+
+    fun createTrip(utcMs: Long, elapsedNs: Long): String {
+        val tripId = UUID.randomUUID().toString()
+        val values = ContentValues().apply {
+            put("id", tripId)
+            put("state", "recording")
+            put("started_utc_ms", utcMs)
+            put("started_elapsed_ns", elapsedNs)
+        }
+        writableDatabase.insertOrThrow("trips", null, values)
+        return tripId
+    }
+
+    fun recordSensor(sensor: Sensor, sensorKey: String) {
+        val values = ContentValues().apply {
+            put("sensor_key", sensorKey)
+            put("android_type", sensor.type)
+            put("name", sensor.name)
+            put("vendor", sensor.vendor)
+            put("version", sensor.version)
+            put("resolution", sensor.resolution)
+            put("max_range", sensor.maximumRange)
+            put("power_ma", sensor.power)
+            put("min_delay_us", sensor.minDelay)
+            put("max_delay_us", sensor.maxDelay)
+            put("reporting_mode", sensor.reportingMode)
+            put("wake_up", if (sensor.isWakeUpSensor) 1 else 0)
+            put("classification", "unknown")
+        }
+        val db = writableDatabase
+        val inserted = db.insertWithOnConflict(
+            "sensors",
+            null,
+            values,
+            SQLiteDatabase.CONFLICT_IGNORE,
+        )
+        if (inserted == -1L) {
+            db.update("sensors", values, "sensor_key = ?", arrayOf(sensorKey))
+        }
+    }
+
+    fun insertRawBatch(tripId: String, samples: List<RawSample>) {
+        insertBatch(tripId, samples, emptyList())
+    }
+
+    fun insertGpsBatch(tripId: String, samples: List<GpsSample>) {
+        insertBatch(tripId, emptyList(), samples)
+    }
+
+    fun insertBatch(tripId: String, rawSamples: List<RawSample>, gpsSamples: List<GpsSample>) {
+        if (rawSamples.isEmpty() && gpsSamples.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            insertRawRows(db, tripId, rawSamples)
+            insertGpsRows(db, tripId, gpsSamples)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun insertRawRows(db: SQLiteDatabase, tripId: String, samples: List<RawSample>) {
+        if (samples.isEmpty()) return
+        val statement = db.compileStatement(
+            """
+            INSERT INTO raw_measurements
+              (trip_id, sensor_key, elapsed_ns, utc_ms, accuracy,
+               value_0, value_1, value_2, value_3, value_4)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """.trimIndent(),
+        )
+        try {
+            for (sample in samples) {
+                statement.clearBindings()
+                statement.bindString(1, tripId)
+                statement.bindString(2, sample.sensorKey)
+                statement.bindLong(3, sample.elapsedNs)
+                statement.bindLong(4, sample.utcMs)
+                statement.bindLong(5, sample.accuracy.toLong())
+                for (index in 0..4) {
+                    if (index < sample.values.size) {
+                        statement.bindDouble(index + 6, sample.values[index].toDouble())
+                    } else {
+                        statement.bindNull(index + 6)
+                    }
+                }
+                statement.executeInsert()
+            }
+        } finally {
+            statement.close()
+        }
+    }
+
+    private fun insertGpsRows(db: SQLiteDatabase, tripId: String, samples: List<GpsSample>) {
+        if (samples.isEmpty()) return
+        val statement = db.compileStatement(
+            """
+            INSERT INTO gps_measurements
+              (trip_id, elapsed_ns, utc_ms, latitude, longitude, altitude_m,
+               speed_mps, bearing_deg, horizontal_accuracy_m, vertical_accuracy_m,
+               speed_accuracy_mps, bearing_accuracy_deg, provider)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """.trimIndent(),
+        )
+        try {
+            for (sample in samples) {
+                statement.clearBindings()
+                statement.bindString(1, tripId)
+                statement.bindLong(2, sample.elapsedNs)
+                statement.bindLong(3, sample.utcMs)
+                statement.bindDouble(4, sample.latitude)
+                statement.bindDouble(5, sample.longitude)
+                bindNullableDouble(statement, 6, sample.altitudeM)
+                bindNullableDouble(statement, 7, sample.speedMps?.toDouble())
+                bindNullableDouble(statement, 8, sample.bearingDeg?.toDouble())
+                bindNullableDouble(statement, 9, sample.horizontalAccuracyM?.toDouble())
+                bindNullableDouble(statement, 10, sample.verticalAccuracyM?.toDouble())
+                bindNullableDouble(statement, 11, sample.speedAccuracyMps?.toDouble())
+                bindNullableDouble(statement, 12, sample.bearingAccuracyDeg?.toDouble())
+                statement.bindString(13, sample.provider)
+                statement.executeInsert()
+            }
+        } finally {
+            statement.close()
+        }
+    }
+
+    fun updateCounters(
+        tripId: String,
+        accepted: Long,
+        saved: Long,
+        dropped: Long,
+        error: String? = null,
+    ) {
+        val values = ContentValues().apply {
+            put("accepted_samples", accepted)
+            put("saved_samples", saved)
+            put("dropped_samples", dropped)
+            if (error != null) put("error", error)
+        }
+        writableDatabase.update("trips", values, "id = ?", arrayOf(tripId))
+    }
+
+    fun finishTrip(tripId: String, state: String, utcMs: Long, elapsedNs: Long, error: String?) {
+        val values = ContentValues().apply {
+            put("state", state)
+            put("ended_utc_ms", utcMs)
+            put("ended_elapsed_ns", elapsedNs)
+            if (error != null) put("error", error)
+        }
+        writableDatabase.update("trips", values, "id = ?", arrayOf(tripId))
+    }
+
+    fun latestTrip(): TripRow? {
+        readableDatabase.query(
+            "trips",
+            arrayOf("id", "state", "accepted_samples", "saved_samples", "dropped_samples", "error"),
+            null,
+            null,
+            null,
+            null,
+            "started_utc_ms DESC",
+            "1",
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) return null
+            return cursor.toTripRow()
+        }
+    }
+
+    fun activeTrip(): TripRow? {
+        readableDatabase.query(
+            "trips",
+            arrayOf("id", "state", "accepted_samples", "saved_samples", "dropped_samples", "error"),
+            "state = ?",
+            arrayOf("recording"),
+            null,
+            null,
+            "started_utc_ms DESC",
+            "1",
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) return null
+            return cursor.toTripRow()
+        }
+    }
+
+    fun markInterrupted(tripId: String) {
+        val values = ContentValues().apply { put("state", "interrupted") }
+        writableDatabase.update("trips", values, "id = ?", arrayOf(tripId))
+    }
+
+    private fun bindNullableDouble(
+        statement: android.database.sqlite.SQLiteStatement,
+        index: Int,
+        value: Double?,
+    ) {
+        if (value == null) statement.bindNull(index) else statement.bindDouble(index, value)
+    }
+
+    private fun android.database.Cursor.toTripRow() = TripRow(
+        id = getString(0),
+        state = getString(1),
+        acceptedSamples = getLong(2),
+        savedSamples = getLong(3),
+        droppedSamples = getLong(4),
+        error = if (isNull(5)) null else getString(5),
+    )
+
+    companion object {
+        private const val DATABASE_NAME = "roadtrack.db"
+        private const val DATABASE_VERSION = 1
+    }
+}

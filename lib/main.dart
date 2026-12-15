@@ -1,0 +1,307 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'telemetry_bridge.dart';
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const RoadtrackApp());
+}
+
+class RoadtrackApp extends StatelessWidget {
+  const RoadtrackApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'ROADTRACK',
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff195c51)),
+        useMaterial3: true,
+      ),
+      home: const RecordingPage(),
+    );
+  }
+}
+
+class RecordingPage extends StatefulWidget {
+  const RecordingPage({super.key});
+
+  @override
+  State<RecordingPage> createState() => _RecordingPageState();
+}
+
+class _RecordingPageState extends State<RecordingPage> {
+  final _bridge = TelemetryBridge();
+  StreamSubscription<RecordingSnapshot>? _subscription;
+  List<SensorCapability> _sensors = const [];
+  RecordingSnapshot? _snapshot;
+  Object? _error;
+  bool _loading = true;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _subscription = _bridge.recordingEvents.listen(
+      (snapshot) {
+        if (mounted) {
+          setState(() => _snapshot = snapshot);
+        }
+      },
+      onError: (Object error) {
+        if (mounted) {
+          setState(() => _error = error);
+        }
+      },
+    );
+    unawaited(_refresh());
+  }
+
+  @override
+  void dispose() {
+    unawaited(_subscription?.cancel());
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final results = await Future.wait<Object>([
+        _bridge.getCapabilities(),
+        _bridge.getRecordingState(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _sensors = results[0] as List<SensorCapability>;
+        _snapshot = results[1] as RecordingSnapshot;
+        _loading = false;
+      });
+    } on PlatformException catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = '${error.code}: ${error.message ?? 'Native request failed'}';
+          _loading = false;
+        });
+      }
+    } on Object catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = error;
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _start() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final granted = await _bridge.requestPermissions();
+      if (!granted) {
+        throw StateError('Location and notification permissions are required.');
+      }
+      await _bridge.startTrip();
+      await _refresh();
+    } on PlatformException catch (error) {
+      if (mounted) {
+        setState(() => _error = '${error.code}: ${error.message ?? 'Start failed'}');
+      }
+    } on Object catch (error) {
+      if (mounted) setState(() => _error = error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _stop() async {
+    final tripId = _snapshot?.tripId;
+    if (tripId == null) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await _bridge.stopTrip(tripId);
+      await _refresh();
+    } on PlatformException catch (error) {
+      if (mounted) {
+        setState(() => _error = '${error.code}: ${error.message ?? 'Stop failed'}');
+      }
+    } on Object catch (error) {
+      if (mounted) setState(() => _error = error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final snapshot = _snapshot;
+    final isRecording = snapshot?.state == 'recording' ||
+        snapshot?.state == 'starting' ||
+        snapshot?.state == 'stopping';
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('ROADTRACK'),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh diagnostics',
+            onPressed: _loading ? null : _refresh,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : RefreshIndicator(
+              onRefresh: _refresh,
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  _RecordingCard(
+                    snapshot: snapshot,
+                    busy: _busy,
+                    isRecording: isRecording,
+                    onStart: _start,
+                    onStop: _stop,
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: 12),
+                    _ErrorCard(message: _error.toString()),
+                  ],
+                  const SizedBox(height: 20),
+                  Text('Sensor inventory', style: Theme.of(context).textTheme.titleLarge),
+                  const SizedBox(height: 8),
+                  if (_sensors.isEmpty)
+                    const Card(
+                      child: ListTile(
+                        leading: Icon(Icons.sensors_off),
+                        title: Text('No Android sensors were reported'),
+                      ),
+                    )
+                  else
+                    ..._sensors.map(
+                      (sensor) => _SensorCard(
+                        sensor: sensor,
+                        measuredHz: snapshot?.ratesHz[sensor.key],
+                      ),
+                    ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Sampling rates shown during recording are measured from Android sensor timestamps. '
+                    'Requested rates are targets, not guarantees. Do not operate the phone while driving.',
+                  ),
+                ],
+              ),
+            ),
+    );
+  }
+}
+
+class _RecordingCard extends StatelessWidget {
+  const _RecordingCard({
+    required this.snapshot,
+    required this.busy,
+    required this.isRecording,
+    required this.onStart,
+    required this.onStop,
+  });
+
+  final RecordingSnapshot? snapshot;
+  final bool busy;
+  final bool isRecording;
+  final Future<void> Function() onStart;
+  final Future<void> Function() onStop;
+
+  @override
+  Widget build(BuildContext context) {
+    final current = snapshot;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Trip recorder · ${current?.state ?? 'unknown'}',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            Text('GPS: ${current?.gpsState ?? 'unknown'}'),
+            Text('Samples received: ${current?.acceptedSamples ?? 0}'),
+            Text('Samples saved: ${current?.savedSamples ?? 0}'),
+            Text('Samples dropped: ${current?.droppedSamples ?? 0}'),
+            if (current?.error != null)
+              Text(
+                current!.error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: busy ? null : isRecording ? onStop : onStart,
+                icon: Icon(isRecording ? Icons.stop : Icons.fiber_manual_record),
+                label: Text(isRecording ? 'Stop recording' : 'Start trip'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SensorCard extends StatelessWidget {
+  const _SensorCard({required this.sensor, required this.measuredHz});
+
+  final SensorCapability sensor;
+  final double? measuredHz;
+
+  @override
+  Widget build(BuildContext context) {
+    final measured = measuredHz == null
+        ? 'Not measured'
+        : '${measuredHz!.toStringAsFixed(1)} Hz measured';
+    return Card(
+      child: ListTile(
+        leading: Icon(sensor.available ? Icons.sensors : Icons.sensors_off),
+        title: Text(sensor.name),
+        subtitle: Text(
+          '${sensor.vendor} · type ${sensor.type}\n'
+          '${sensor.registrationState} · requested ${sensor.requestedHz.toStringAsFixed(0)} Hz · $measured\n'
+          'Range ${sensor.maxRange} · resolution ${sensor.resolution} · '
+          'min delay ${sensor.minDelayUs} µs',
+        ),
+        isThreeLine: true,
+      ),
+    );
+  }
+}
+
+class _ErrorCard extends StatelessWidget {
+  const _ErrorCard({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      color: Theme.of(context).colorScheme.errorContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Text(message, style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer)),
+      ),
+    );
+  }
+}

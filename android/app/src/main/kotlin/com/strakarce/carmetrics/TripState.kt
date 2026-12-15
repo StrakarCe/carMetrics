@@ -1,0 +1,82 @@
+package com.strakarce.carmetrics
+
+import android.os.Handler
+import android.os.Looper
+import io.flutter.plugin.common.EventChannel
+
+object TripState {
+    @Volatile
+    var tripId: String? = null
+
+    @Volatile
+    var state: String = "idle"
+
+    @Volatile
+    var gpsState: String = "unavailable"
+
+    @Volatile
+    var acceptedSamples: Long = 0
+
+    @Volatile
+    var savedSamples: Long = 0
+
+    @Volatile
+    var droppedSamples: Long = 0
+
+    @Volatile
+    var error: String? = null
+
+    @Volatile
+    var ratesHz: Map<String, Double> = emptyMap()
+
+    @Volatile
+    var sensorStates: Map<String, String> = emptyMap()
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    @Volatile
+    private var eventSink: EventChannel.EventSink? = null
+
+    fun listen(sink: EventChannel.EventSink?) {
+        eventSink = sink
+        publish()
+    }
+
+    fun publish() {
+        val event = mapOf(
+            "tripId" to tripId,
+            "state" to state,
+            "gpsState" to gpsState,
+            "acceptedSamples" to acceptedSamples,
+            "savedSamples" to savedSamples,
+            "droppedSamples" to droppedSamples,
+            "error" to error,
+            "ratesHz" to ratesHz,
+            "sensorStates" to sensorStates,
+        )
+        mainHandler.post { eventSink?.success(event) }
+    }
+
+    fun updateRates(rates: Map<String, Double>) {
+        ratesHz = rates
+        publish()
+    }
+
+    fun setSensorState(key: String, state: String) {
+        sensorStates = sensorStates + (key to state)
+        publish()
+    }
+
+    fun reset(trip: String) {
+        tripId = trip
+        state = "starting"
+        gpsState = "waiting"
+        acceptedSamples = 0
+        savedSamples = 0
+        droppedSamples = 0
+        error = null
+        ratesHz = emptyMap()
+        sensorStates = emptyMap()
+        publish()
+    }
+}

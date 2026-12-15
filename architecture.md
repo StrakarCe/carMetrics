@@ -1,0 +1,63 @@
+# ROADTRACK architecture
+
+## Scope and trust boundaries
+
+ROADTRACK is an Android-only, offline-first application. Flutter owns presentation and user commands; a native Kotlin foreground service owns sensor and location acquisition, time correlation, the single SQLite writer, and recovery of active trips. No account, backend, analytics, map-tile download, or network permission is required for recording.
+
+The app must be started by the visible activity. Once running, its location foreground service continues independently from Flutter UI lifecycle, including while the screen is off. Android or a manufacturer can still stop the process; active-trip recovery must disclose this limitation rather than claim uninterrupted service.
+
+## Component layout
+
+```text
+Flutter UI
+  ├─ setup, vehicle/mount profiles, calibration
+  ├─ trip dashboard, history, charts, export selection
+  └─ MethodChannel commands + low-rate EventChannel state
+             │
+             ▼
+Android Kotlin
+  ├─ MainActivity: permission flow and channel adapter
+  ├─ Foreground trip service: SensorManager + LocationManager
+  ├─ single bounded ingestion queue and batched writer
+  ├─ versioned SQLite repository/migrations
+  └─ calibration/processing/export services
+```
+
+High-rate samples never cross a platform channel. Kotlin persists raw samples first and emits only low-rate trip status/counters; Flutter reads bounded, paginated results for history/analysis. SQLite is owned exclusively by Kotlin to avoid concurrent writers.
+
+## Communication contract
+
+Channels are versioned and namespaced `roadtrack/control/v1` and `roadtrack/events/v1`.
+
+Initial methods:
+
+| Method | Input | Result |
+|---|---|---|
+| `getCapabilities` | none | sensors and static characteristics; no claim that a requested rate was achieved |
+| `getTripState` | none | idle, recording, interrupted, or error plus persisted trip id |
+| `startTrip` | vehicle/profile ids and requested rates | started trip id or explicit permission/storage/service error |
+| `stopTrip` | trip id | final counters and completion state |
+| `getTripSummary` | trip id | stored summary |
+| `getMeasurements` | trip id, stream, cursor, limit | bounded ordered page |
+
+Events include `tripState`, `samplingRates`, `recordingCounters`, `gpsState`, and `storageWarning`. Event messages are snapshots, not the durable source of truth; clients reconnect using `getTripState`. The contract includes a schema/API version and unknown fields must be safely ignored.
+
+## Time and data integrity
+
+Each IMU sample stores the source `SensorEvent.timestamp` (monotonic ns), a UTC estimate derived from a monotonic-to-wall-clock anchor, sensor type, accuracy, and unmodified values. A wall-clock adjustment never changes the monotonic timeline. GPS records retain Android elapsed-realtime time and all available accuracy fields; missing fields remain SQL `NULL`.
+
+Raw, normalized, filtered, and calculated data are separate streams. Writes are batched on one writer thread. The queue is bounded; overflow, SQLite errors, rejected samples, and storage warnings increment visible diagnostics and must never be reported as a successful complete recording.
+
+## Offline and safety requirements
+
+- Runtime manifest declares no `INTERNET` permission.
+- Sensor and GPS acquisition work without maps or network.
+- Do not interact with the phone while driving; the dashboard is informational and recording controls are intended for stationary use.
+- Lean angle and derived events are estimates, not certified measurements. Every estimate carries quality/confidence metadata.
+- A stopped process, force-stop, shutdown, permission revocation, full storage, and device-specific background policies are explicit failure/recovery cases.
+
+## Toolchain baseline
+
+Verified against the official Flutter 3.50.3 stable release metadata: bundled Dart 3.14.3. That Flutter release's Android template declares Gradle 9.5.0, Android Gradle Plugin 9.3.1, Kotlin Gradle Plugin 2.4.20, compile/target SDK 36, and minimum SDK 24. Java 17 is the documented minimum for that template; the detected JDK 21 meets it. Prefer the Flutter-generated Gradle wrapper/template rather than maintaining a second manually assembled toolchain.
+
+The machine has Android SDK platform 36, build-tools 36.1.0, and ADB installed (ADB is not on PATH). Flutter/Dart and Android SDK command-line tools are absent, so this repository cannot currently be generated/analyzed/built here. See [installation.md](installation.md).
